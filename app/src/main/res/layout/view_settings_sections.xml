@@ -99,6 +99,43 @@
                             android:id="@+id/switch_logcat"
                             style="@style/settings_Switch" />
                     </LinearLayout>
+                    <View
+                        style="@style/settings_Divider" />
+                    <LinearLayout
+                        style="@style/settings_Row">
+
+                        <LinearLayout
+                            style="@style/settings_RowText">
+
+                            <TextView
+                                style="@style/settings_RowTitle"
+                                android:text="@string/mcp_connect" />
+                            <TextView
+                                style="@style/settings_RowDesc"
+                                android:text="@string/mcp_connect_desc" />
+                        </LinearLayout>
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switch_mcp"
+                            style="@style/settings_Switch" />
+                    </LinearLayout>
+                    <View
+                        style="@style/settings_Divider" />
+                    <LinearLayout
+                        android:id="@+id/mcp_details_row"
+                        style="@style/settings_Row"
+                        android:tag="settings_row">
+
+                        <LinearLayout
+                            style="@style/settings_RowText">
+
+                            <TextView
+                                style="@style/settings_RowTitle"
+                                android:text="@string/mcp_details" />
+                            <TextView
+                                style="@style/settings_RowDesc"
+                                android:text="@string/mcp_details_desc" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>

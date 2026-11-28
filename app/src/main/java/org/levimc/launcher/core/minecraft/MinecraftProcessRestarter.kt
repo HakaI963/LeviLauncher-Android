@@ -27,6 +27,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
 import org.levimc.launcher.R
+import org.levimc.launcher.core.gamebridge.GameProcessEvents
 import org.levimc.launcher.ui.activities.BaseActivity
 import org.levimc.launcher.ui.activities.MainActivity
 import org.levimc.launcher.util.PersonalizationManager
@@ -42,23 +43,23 @@ private const val KILL_OLD_PROCESS_DELAY_MS = 300L
 private const val RELAUNCH_AFTER_KILL_DELAY_MS = 700L
 
 object MinecraftProcessRestarter {
+    /**
+     * Called when the game (or its loading screen) ends.
+     *
+     * Historically Minecraft ran inside the launcher process, so finishing the game killed that
+     * process and the launcher had to be relaunched through LauncherRestartActivity. The game now
+     * runs in the isolated `:game` process: the launcher is still alive and still in the back stack,
+     * so all that is left to do is tell it what happened and let Android restore the home screen.
+     */
     fun restartLauncherAfterMinecraftExit(context: Context) {
-        org.levimc.launcher.core.discord.DiscordPresence.shutdown()
         val appContext = context.applicationContext
-        val oldPid = Process.myPid()
+        GameProcessEvents.send(appContext, GameProcessEvents.STATE_FINISHED)
         cancelLegacyLauncherRestart(appContext)
+    }
 
-        val intent = Intent(appContext, LauncherRestartActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            putExtra(EXTRA_OLD_MAIN_PROCESS_PID, oldPid)
-        }
-
-        try {
-            appContext.startActivity(intent)
-        } catch (_: Throwable) {
-            Process.killProcess(oldPid)
-            exitProcess(0)
-        }
+    /** Announces a failure that happened before the game runtime reached the first frame. */
+    fun notifyLaunchFailure(context: Context, detail: String?) {
+        GameProcessEvents.send(context.applicationContext, GameProcessEvents.STATE_LAUNCH_FAILED, detail)
     }
 
     fun cancelLegacyLauncherRestart(context: Context) {

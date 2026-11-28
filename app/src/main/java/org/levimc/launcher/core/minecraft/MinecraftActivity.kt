@@ -20,6 +20,8 @@ import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.widget.AppCompatEditText
 import com.mojang.minecraftpe.MainActivity
 import org.levimc.launcher.core.crash.CrashReporter
+import org.levimc.launcher.core.gamebridge.GameBridgeService
+import org.levimc.launcher.core.gamebridge.GameProcessEvents
 import org.levimc.launcher.core.mods.ModManager
 import org.levimc.launcher.core.mods.inbuilt.nativemod.PojavControlsMod
 import org.levimc.launcher.core.mods.inbuilt.overlay.InbuiltOverlayManager
@@ -118,7 +120,8 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
             configureMinecraftFirebase()
             trace.mark("Prepared runtime consumed")
         } catch (throwable: Throwable) {
-            trace.error("MinecraftActivity prepare failed", formatLaunchFailure(throwable))
+            lastLaunchFailureText = formatLaunchFailure(throwable)
+            trace.error("MinecraftActivity prepare failed", lastLaunchFailureText ?: "")
             returnToLauncherAfterLaunchFailure()
             return
         }
@@ -130,7 +133,8 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
             gameRuntimeStarted = true
             super.onCreate(savedInstanceState)
         } catch (throwable: Throwable) {
-            trace.error("Mojang MainActivity super.onCreate failed", formatLaunchFailure(throwable))
+            lastLaunchFailureText = formatLaunchFailure(throwable)
+            trace.error("Mojang MainActivity super.onCreate failed", lastLaunchFailureText ?: "")
             returnToLauncherAfterLaunchFailure()
             return
         }
@@ -144,6 +148,10 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
         initializePreloaderTextInput()
         PreloaderInput.setActivity(this)
         MinecraftActivityState.onCreated(this)
+        // The launcher process cannot see this process' statics any more, so publish the state and
+        // expose the in-game bridge (screenshots, input, logs, ELF helpers) for the MCP server.
+        GameProcessEvents.send(this, GameProcessEvents.STATE_STARTED)
+        GameBridgeService.attach(this)
         trace.milestone("Minecraft activity ready")
     }
 
@@ -167,9 +175,12 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
     private fun returnToLauncherAfterLaunchFailure() {
         gameRuntimeStarted = false
         MinecraftLaunchSession.clear()
-        MinecraftProcessRestarter.restartLauncherAfterMinecraftExit(this)
+        GameBridgeService.detach()
+        MinecraftProcessRestarter.notifyLaunchFailure(this, lastLaunchFailureText)
         finish()
     }
+
+    private var lastLaunchFailureText: String? = null
 
     private fun formatLaunchFailure(throwable: Throwable): String {
         return throwable.message ?: throwable.javaClass.simpleName
@@ -500,6 +511,7 @@ class MinecraftActivity : MainActivity(), PojavControlsHost {
     }
 
     override fun onDestroy() {
+        GameBridgeService.detach()
         PreloaderInput.cancelDocumentRequest("Minecraft closed")
         ModManager.disableAndUnloadLoadedMods()
         val shouldPrepareNormalExit = shouldRestartAfterNormalExit()

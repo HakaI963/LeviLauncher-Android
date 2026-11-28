@@ -1118,4 +1118,11 @@
     <string name="bg_media_blur_unavailable">Android 12+</string>
     <string name="screenshot_saved">Screenshot saved</string>
     <string name="backup_select_downloads">Select the Downloads folder to save backups in Downloads/LeviLauncher/Backups.</string>
+    <!-- MCP (AI agent bridge) -->
+    <string name="mcp_connect">Mcp connect</string>
+    <string name="mcp_connect_desc">Let an AI agent drive this launcher: live logs, screenshots, input, files, mods and offsets.</string>
+    <string name="mcp_details">MCP connection details</string>
+    <string name="mcp_details_desc">Endpoint, bearer token, port, tools and live request log</string>
+    <string name="settings_section_advanced">Advanced</string>
+    <string name="settings_section_advanced_desc">Virtual display, window mode and background behaviour</string>
 </resources>

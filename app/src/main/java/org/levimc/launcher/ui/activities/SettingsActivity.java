@@ -556,6 +556,19 @@ public class SettingsActivity extends BaseActivity {
         SwitchMaterial switchManagedLogin = findViewById(R.id.switch_managed_login);
         switchManagedLogin.setChecked(fs.isLauncherManagedMcLoginEnabled());
         switchManagedLogin.setOnCheckedChangeListener((btn, checked) -> fs.setLauncherManagedMcLoginEnabled(checked));
+
+        // MCP: exposes the launcher to an AI agent over Streamable HTTP JSON-RPC.
+        SwitchMaterial switchMcp = findViewById(R.id.switch_mcp);
+        if (switchMcp != null) {
+            org.levimc.launcher.mcp.McpServerManager mcp = org.levimc.launcher.mcp.McpServerManager.get(this);
+            switchMcp.setChecked(mcp.isEnabled());
+            switchMcp.setOnCheckedChangeListener((btn, checked) -> mcp.setEnabled(checked));
+        }
+        View mcpDetailsRow = findViewById(R.id.mcp_details_row);
+        if (mcpDetailsRow != null) {
+            mcpDetailsRow.setOnClickListener(v ->
+                    startActivity(new Intent(this, org.levimc.launcher.ui.activities.McpSettingsActivity.class)));
+        }
     }
 
     // #endregion

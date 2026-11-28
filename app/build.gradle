@@ -28,6 +28,24 @@ def discordLargeImage = providers.gradleProperty('discord.large_image')
 
 def curseForgeApiKey = localProperties.getProperty('curseforge.api_key', '').trim()
 
+// Fork switch: build without the private Discord Social SDK.
+//
+// The upstream build needs app/libs/discord_partner_sdk.aar, which is only
+// available with a DISCORD_SDK_TOKEN secret. Forks (and anyone without that
+// secret) can pass -Plevi.noDiscord=true to:
+//   * drop org/levimc/launcher/core/discord/** from the main source set,
+//   * drop the AAR from the compile classpath,
+//   * add src/noDiscord/java, which holds a no-op DiscordPresence with the same
+//     four static methods, so Application/MinecraftProcessRestarter/
+//     SettingsActivity keep compiling unchanged.
+// Without the property nothing changes: the real implementation and the AAR are
+// used, exactly as upstream.
+def noDiscord = providers.gradleProperty('levi.noDiscord')
+        .getOrElse('false').trim().equalsIgnoreCase('true')
+if (noDiscord) {
+    logger.lifecycle('LeviLauncher: levi.noDiscord=true - building without the Discord Social SDK.')
+}
+
 // Fallback for local debug builds only: the same obfuscated key LeviLauncher
 // for Windows embeds (base64, then XOR 0xAF). Release and beta builds, and
 // every CI build, keep using the key from local.properties (CI fills it from
@@ -102,6 +120,11 @@ android {
     sourceSets {
         main {
             assets.srcDirs += rootProject.file('resources')
+            if (noDiscord) {
+                // Remove the SDK-backed implementation and compile the no-op stub instead.
+                java.filter.exclude 'org/levimc/launcher/core/discord/**'
+                java.srcDir 'src/noDiscord/java'
+            }
         }
     }
     buildTypes {
@@ -189,7 +212,9 @@ android {
 }
 
 dependencies {
-    implementation files('libs/discord_partner_sdk.aar')
+    if (!noDiscord) {
+        implementation files('libs/discord_partner_sdk.aar')
+    }
     implementation project(':minecraft')
     implementation project(':pojav_controls')
     implementation libs.commonmark
@@ -218,6 +243,10 @@ dependencies {
     implementation libs.androidx.browser
     implementation libs.xcrash
     implementation libs.play.services.games.v2
+    // MCP server (AI agent bridge) — Streamable HTTP JSON-RPC.
+    implementation libs.ktor.server.cio
+    implementation libs.ktor.server.core
+    implementation libs.kotlinx.coroutines.android
     testImplementation libs.junit
     androidTestImplementation libs.ext.junit
     androidTestImplementation libs.espresso.core

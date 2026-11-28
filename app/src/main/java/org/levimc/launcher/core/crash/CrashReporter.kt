@@ -8,6 +8,7 @@ import android.os.SystemClock
 import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import org.levimc.launcher.BuildConfig
+import org.levimc.launcher.core.gamebridge.GameProcessEvents
 import org.levimc.launcher.settings.FeatureSettings
 import org.levimc.launcher.ui.activities.CrashActivity
 import org.levimc.launcher.util.LauncherStorage
@@ -82,7 +83,15 @@ object CrashReporter {
             val summary = buildCrashSummary(crashType, emergency)
             recordXCrashToCrashlytics(crashType, logPath, emergency, summary)
             sendUnsentReports()
-            launchCrashActivity(appContext, crashType, logPath, emergency, summary)
+            // A crash in the isolated game process must not take over the screen: the launcher
+            // process is still alive and shows the home screen again, so all the game process
+            // does is announce the crash and let itself die.
+            if (isGameProcess()) {
+                GameProcessEvents.send(appContext, GameProcessEvents.STATE_CRASHED,
+                    "$crashType: $summary @ ${logPath ?: "-"}")
+            } else {
+                launchCrashActivity(appContext, crashType, logPath, emergency, summary)
+            }
         }
     }
 
@@ -194,6 +203,15 @@ object CrashReporter {
 
     private fun isCrashProcess(): Boolean {
         return Application.getProcessName().endsWith(":crash")
+    }
+
+    /** True inside the isolated Minecraft process ({@code :game}). */
+    private fun isGameProcess(): Boolean {
+        return try {
+            Application.getProcessName().endsWith(":game")
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun crashLogDir(context: Context): File {

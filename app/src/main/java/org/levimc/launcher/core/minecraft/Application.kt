@@ -17,16 +17,36 @@ class LauncherApplication : Application() {
         super.onCreate()
         context = applicationContext
         FeatureSettings.init(applicationContext)
+        // Installs the crash handler in every process, including :game, so a game crash still
+        // produces a readable log instead of a silent process death.
         CrashReporter.init(this)
+
         val processName = Application.getProcessName()
         if (processName.endsWith(":crash")) return
 
+        // The launcher process owns the UI, the MCP server and the virtual-display host.
+        // The game process owns the Minecraft runtime and nothing else, so it must not start
+        // launcher-only services (they would be duplicated, and they are not process safe).
+        // The logcat overlay must exist in the game process too: it attaches to whichever
+        // activity is in front, and the game activity no longer lives in this process.
+        LogcatOverlayManager.init(this)
+
+        if (processName.endsWith(":game")) return
+
         PackageService.init(this)
         NewsNotificationHelper.initialize(this)
-        LogcatOverlayManager.init(this)
 
         preferences = PreferenceManager.getDefaultSharedPreferences(this)
         DiscordPresence.initialize(this)
+
+        // Track the :game process so a crash (or a silent kill) is visible to the launcher UI,
+        // and turn those events into the "back on the home screen" experience.
+        GameRuntimeState.install(this)
+        GameSessionWatcher.install(this)
+
+        // Brings the MCP endpoint back up when the user had it enabled, so an AI agent that was
+        // connected before a reboot or an update reconnects by itself.
+        org.levimc.launcher.mcp.McpServerManager.install(this)
     }
 
     companion object {

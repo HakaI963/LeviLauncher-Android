@@ -34,8 +34,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"
         tools:ignore="RequestInstallPackagesPolicy" />
     <queries>
@@ -471,6 +471,7 @@
 
         <activity
             android:name=".core.minecraft.MinecraftLoadingActivity"
+            android:process=":game"
             android:alwaysRetainTaskState="true"
             android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
             android:excludeFromRecents="false"
@@ -482,6 +483,7 @@
 
         <activity
             android:name=".core.minecraft.MinecraftActivity"
+            android:process=":game"
             android:alwaysRetainTaskState="true"
             android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
             android:excludeFromRecents="false"
@@ -494,6 +496,20 @@
                 android:name="android.app.lib_name"
                 android:value="preloader" />
         </activity>
+
+        <!-- In-game bridge: lives in the :game process, bound by the launcher and the MCP server. -->
+        <service
+            android:name="org.levimc.launcher.core.gamebridge.GameBridgeService"
+            android:exported="false"
+            android:process=":game" />
+
+        <!-- MCP server details screen (endpoint, token, port, tools, live log). -->
+        <activity
+            android:name="org.levimc.launcher.ui.activities.McpSettingsActivity"
+            android:exported="false"
+            android:label="@string/mcp_connect"
+            android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
+            android:theme="@style/Base.Theme.FullScreen" />
 
         <activity
             android:name=".core.minecraft.LauncherRestartActivity"

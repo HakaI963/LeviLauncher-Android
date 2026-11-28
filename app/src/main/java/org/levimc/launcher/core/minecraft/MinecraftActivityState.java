@@ -7,6 +7,11 @@ import org.levimc.launcher.util.LauncherBackgroundController;
 import java.lang.ref.WeakReference;
 
 public final class MinecraftActivityState {
+    /**
+     * The game activity now lives in the {@code :game} process, so these statics only describe the
+     * process that owns them. The launcher process asks {@link GameRuntimeState} instead.
+     */
+    private static final boolean GAME_PROCESS = detectGameProcess();
     private static volatile boolean running = false;
     private static volatile boolean resumed = false;
     private static WeakReference<Activity> currentActivityRef;
@@ -48,20 +53,30 @@ public final class MinecraftActivityState {
         LauncherBackgroundController.allowLauncherPlayback();
     }
 
+    private static boolean detectGameProcess() {
+        try {
+            String name = android.app.Application.getProcessName();
+            return name != null && name.endsWith(":game");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True while Minecraft runs, from either process. */
     public static boolean isRunning() {
-        return running;
+        return GAME_PROCESS ? running : GameRuntimeState.isRunning();
     }
 
     public static boolean isRunning(Context context) {
-        return running;
+        return isRunning();
     }
 
     public static boolean isResumed() {
-        return resumed;
+        return GAME_PROCESS ? resumed : GameRuntimeState.isRunning();
     }
 
     public static boolean isResumed(Context context) {
-        return resumed;
+        return isResumed();
     }
 
     public static Activity getCurrentActivity() {

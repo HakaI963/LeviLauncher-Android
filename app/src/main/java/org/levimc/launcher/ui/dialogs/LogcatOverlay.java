@@ -438,8 +438,16 @@ public class LogcatOverlay extends FrameLayout {
                 command.add("logcat");
                 command.add("-v"); command.add("threadtime");
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    // The game lives in the ":game" process now, so follow both processes:
+                    // otherwise the overlay on the launcher screens and the overlay over the game
+                    // would each show only half of what the other one logs.
                     command.add("--pid");
                     command.add(String.valueOf(android.os.Process.myPid()));
+                    int gamePid = org.levimc.launcher.core.minecraft.GameRuntimeState.getGamePid();
+                    if (gamePid > 0 && gamePid != android.os.Process.myPid()) {
+                        command.add("--pid");
+                        command.add(String.valueOf(gamePid));
+                    }
                 }
                 process = new ProcessBuilder(command).redirectErrorStream(true).start();
                 synchronized (readerLock) {

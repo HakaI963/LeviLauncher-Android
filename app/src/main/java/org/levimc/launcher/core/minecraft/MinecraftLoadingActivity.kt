@@ -214,6 +214,9 @@ class MinecraftLoadingActivity : BaseActivity(), MinecraftRuntimePreparer.Progre
         appendLog("Launch failed")
         appendLog(message)
         returnButton.visibility = View.VISIBLE
+        // The launcher process is a different process now: tell it the launch failed so it can
+        // show the error instead of waiting forever for a game that will never appear.
+        MinecraftProcessRestarter.notifyLaunchFailure(this, message)
     }
 
     private fun animateProgressTo(targetProgress: Int) {
