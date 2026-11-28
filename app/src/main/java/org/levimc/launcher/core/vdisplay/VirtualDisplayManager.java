@@ -7,26 +7,31 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Build;
+import android.util.DisplayMetrics;
 import android.util.Log;
+import android.view.Surface;
 import android.view.View;
 
 import org.json.JSONObject;
 
-import java.io.File;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Main-process entry point of the virtual display feature.
+ * Main-process entry point of the virtual display ("virtual screen") feature.
  *
- * <p>Ported from android-virtual-screen's session manager + root backend entry, reduced to what
- * LeviLauncher needs: one virtual display, launched through a privileged helper process when
- * {@code su} works, otherwise created in-process with the window's own surface.
+ * <p>Ported from android-virtual-screen's session manager, reduced to what LeviLauncher needs:
+ * one virtual display that hosts Minecraft in the existing activity classes, presented as a small
+ * window inside the launcher or as a floating window, while the launcher stays alive.
  *
- * <p>Every public method is safe to call from the UI thread and never throws: a failure is kept
- * in {@link #status()} and surfaced by {@link #getLastError()}.
+ * <p>The display is created by the app itself on a {@code SurfaceView} the launcher owns, so the
+ * feature works without root. The privileged helper process ported from the reference project is
+ * only a secondary path for ROMs where the in-process display is refused.
+ *
+ * <p>Every public method is safe to call from the UI thread and never throws; failures are kept in
+ * {@link #status()} and surfaced by {@link #getLastError()}.
  */
 public final class VirtualDisplayManager {
 
@@ -34,13 +39,13 @@ public final class VirtualDisplayManager {
 
     /** Presentation of the hosted game. */
     public enum Mode {
-        /** Virtual display off, Minecraft plays in its normal fullscreen activity. */
+        /** Virtual display off: Minecraft plays in its normal fullscreen activity. */
         OFF,
-        /** Virtual display mirrored over the whole screen. */
+        /** Virtual display presented full screen over the launcher. */
         FULLSCREEN,
-        /** Virtual display mirrored into a small window inside the launcher. */
+        /** Virtual display presented as a small window inside the launcher. */
         WINDOW,
-        /** Virtual display mirrored into a draggable floating window over other apps. */
+        /** Virtual display presented as a draggable floating window over other apps. */
         FLOATING;
 
         boolean isRunning() {
@@ -56,24 +61,19 @@ public final class VirtualDisplayManager {
         }
     }
 
-    /** Receives engine state changes and decoded frames on an arbitrary thread. */
+    /** Receives engine state changes and frames on an arbitrary thread. */
     public interface Listener {
-        /** The engine started, stopped or changed error state. */
         void onVDisplayStateChanged();
 
-        /** A new frame of the hosted display is available. */
         void onVDisplayFrame(Bitmap frame);
     }
 
     private static final String PREFS = "vdisplay_settings";
     private static final String KEY_MODE = "mode";
-    private static final String[] SU_PATHS = {
-            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
-            "/system/sbin/su", "/vendor/bin/su", "/debug_ramdisk/su", "/data/local/bin/su",
-    };
-    private static final int DEFAULT_WIDTH = 1280;
-    private static final int DEFAULT_HEIGHT = 720;
-    private static final int DEFAULT_DPI = 240;
+    private static final int MAX_WIDTH = 1920;
+    private static final int MAX_HEIGHT = 1080;
+    private static final int MIN_WIDTH = 640;
+    private static final int MIN_HEIGHT = 360;
 
     private static volatile VirtualDisplayManager instance;
 
@@ -90,10 +90,7 @@ public final class VirtualDisplayManager {
 
     private volatile Mode mode;
     private volatile String lastError;
-    private volatile boolean rootProbed;
-    private volatile boolean rootGranted;
     private volatile boolean gameRequested;
-    private volatile boolean pendingLaunch;
     private volatile Activity host;
 
     private VirtualDisplayManager(Context source) {
@@ -137,36 +134,34 @@ public final class VirtualDisplayManager {
     // ------------------------------------------------------------------ capability
 
     /**
-     * Heuristic: Android 10+ and an {@code su} binary on the image. The real check runs
-     * off the main thread — see {@link #probeRootAsync()}.
+     * True when this device can host a virtual display at all (Android 10+). The app-created
+     * display needs no root; {@link #isPrivileged()} reports which backend is actually active.
      */
     public boolean isSupported() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
-        if (rootProbed) return rootGranted;
-        return rootBinaryPresent();
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+    }
+
+    /** True when the privileged helper process is the active backend. */
+    public boolean isPrivileged() {
+        return engine.isPrivileged();
+    }
+
+    /** True when a {@code su} binary exists, so the privileged path may be attempted. */
+    public boolean isRootAvailable() {
+        return RootShell.rootLikely();
     }
 
     /** Runs the real {@code su -c id -u} probe in the background. */
     public void probeRootAsync() {
         worker.execute(() -> {
             try {
-                boolean granted = RootShell.probeRoot();
-                rootGranted = granted;
-                rootProbed = true;
-                if (!granted) lastError = "ROOT_PERMISSION_DENIED";
+                if (!RootShell.probeRoot()) lastError = "ROOT_PERMISSION_DENIED";
             } catch (Throwable failure) {
-                rootProbed = true;
-                rootGranted = false;
                 lastError = code(failure);
             } finally {
                 notifyState();
             }
         });
-    }
-
-    /** True when the privileged helper process is the active backend. */
-    public boolean isPrivileged() {
-        return engine.isPrivileged();
     }
 
     // ------------------------------------------------------------------ state
@@ -194,7 +189,6 @@ public final class VirtualDisplayManager {
                 // Persisting is best effort; the in-memory mode still applies.
             }
             if (!next.isRunning()) {
-                pendingLaunch = false;
                 if (host != null) VDisplayWindow.detachOverlay(this, host);
                 worker.execute(this::stopEngineQuietly);
                 notifyState();
@@ -222,25 +216,103 @@ public final class VirtualDisplayManager {
         return lastError;
     }
 
-    // ------------------------------------------------------------------ game host
+    // ------------------------------------------------------------------ game display
+
+    /**
+     * Creates (if needed) the display that will host Minecraft and makes sure a window host
+     * exists. Returns the display id to pass to {@code ActivityOptions.setLaunchDisplayId}, or 0
+     * when the game should be launched normally on the default display.
+     *
+     * <p>The virtual display is created without an output surface and receives the window surface
+     * as soon as the small window is laid out, so this method never waits for a layout pass.
+     */
+    public int prepareGameDisplay() {
+        try {
+            Mode current = mode;
+            if (current == Mode.OFF || current == Mode.FULLSCREEN) return 0;
+            int existing = engine.getDisplayId();
+            if (existing > 0) {
+                gameRequested = true;
+                ensureForegroundService();
+                return existing;
+            }
+            if (!isSupported()) {
+                lastError = "ANDROID_VERSION_UNSUPPORTED";
+                notifyState();
+                return 0;
+            }
+            if (!VDisplayWindow.ensureHost(this, host)) {
+                lastError = VDisplayWindow.hostUnavailableReason();
+                notifyState();
+                return 0;
+            }
+            int[] size = displaySize();
+            Surface surface = VDisplayWindow.hostSurface();
+            int displayId = engine.prepare(size[0], size[1], density(), surface);
+            if (displayId <= 0) {
+                // ROM refused the app-created display: try the privileged path as a fallback.
+                if (RootShell.rootLikely() && engine.startPrivileged(size[0], size[1], density())) {
+                    displayId = engine.getDisplayId();
+                }
+            }
+            if (displayId > 0) {
+                gameRequested = true;
+                lastError = null;
+                ensureForegroundService();
+            } else {
+                lastError = engine.getLastError() != null ? engine.getLastError() : "DISPLAY_CREATE_FAILED";
+            }
+            notifyState();
+            return displayId;
+        } catch (Throwable failure) {
+            lastError = code(failure);
+            Log.w(TAG, "prepareGameDisplay failed", failure);
+            notifyState();
+            return 0;
+        }
+    }
+
+    /** Display id currently hosting the game, or 0. */
+    public int getGameDisplayId() {
+        return engine.getDisplayId();
+    }
+
+    /** Closes the game display and stops the keep-alive service. */
+    public void releaseGameDisplay() {
+        gameRequested = false;
+        try {
+            worker.execute(() -> {
+                stopEngineQuietly();
+                VDisplayKeepAliveService.stop(context);
+            });
+        } catch (Throwable ignored) {
+            // Nothing else to release.
+        }
+        notifyState();
+    }
 
     /**
      * Launches the existing Minecraft entry classes onto the virtual display.
-     * Returns false when the feature is off or no display could be obtained in time.
+     * Returns false when no display could be obtained.
      */
     public boolean startHostedGame() {
         try {
-            if (!isSupported()) {
-                lastError = rootBinaryPresent() ? "ANDROID_VERSION_UNSUPPORTED" : "ROOT_UNAVAILABLE";
+            if (!mode.isRunning()) setMode(Mode.WINDOW);
+            int displayId = prepareGameDisplay();
+            if (displayId <= 0) {
+                if (lastError == null) lastError = "NO_VIRTUAL_DISPLAY";
                 notifyState();
                 return false;
             }
-            if (!mode.isRunning()) setMode(Mode.WINDOW);
+            String error = VDisplayGameHost.launchOnDisplay(context, host, displayId);
+            if (error != null) {
+                lastError = error;
+                notifyState();
+                return false;
+            }
             gameRequested = true;
-            if (engine.getDisplayId() > 0) return launchGameOnDisplay(engine.getDisplayId());
-            // The display is still being created: launch as soon as it appears.
-            pendingLaunch = true;
-            requestStart();
+            lastError = null;
+            notifyState();
             return true;
         } catch (Throwable failure) {
             lastError = code(failure);
@@ -253,7 +325,6 @@ public final class VirtualDisplayManager {
     /** Stops the hosted game without closing the virtual display. */
     public void stopGame() {
         gameRequested = false;
-        pendingLaunch = false;
         try {
             worker.execute(() -> {
                 try {
@@ -264,7 +335,7 @@ public final class VirtualDisplayManager {
                 }
             });
         } catch (Throwable ignored) {
-            // Nothing else to do; a failed stop must not break the caller.
+            // A failed stop must not break the caller.
         }
     }
 
@@ -292,7 +363,7 @@ public final class VirtualDisplayManager {
                 lastError = "INVALID_SIZE";
                 return false;
             }
-            boolean accepted = engine.resize(clamp(w, 320, 3840), clamp(h, 240, 2160));
+            boolean accepted = engine.resize(clamp(w, MIN_WIDTH, MAX_WIDTH), clamp(h, MIN_HEIGHT, MAX_HEIGHT));
             if (!accepted) lastError = "RESIZE_UNAVAILABLE";
             notifyState();
             return accepted;
@@ -302,7 +373,7 @@ public final class VirtualDisplayManager {
         }
     }
 
-    /** Latest frame of the hosted display, or null when idle or not decoded yet. */
+    /** Latest frame of the hosted display, or null when idle. */
     public Bitmap capture() {
         try {
             return engine.capture();
@@ -321,13 +392,14 @@ public final class VirtualDisplayManager {
             out.put("displayId", engine.getDisplayId());
             out.put("width", engine.getWidth());
             out.put("height", engine.getHeight());
-            out.put("rootAvailable", isSupported());
+            out.put("rootAvailable", RootShell.rootLikely());
             out.put("error", lastError == null ? JSONObject.NULL : lastError);
             out.put("privileged", engine.isPrivileged());
             out.put("mirror", engine.getMirrorKind());
             out.put("gameRequested", gameRequested);
             out.put("overlayAttached", VDisplayWindow.isOverlayAttached());
-        } catch (Throwable failure) {
+            out.put("windowAttached", VDisplayWindow.isViewAttached());
+        } catch (Throwable ignored) {
             out = new JSONObject();
         }
         return out;
@@ -340,14 +412,15 @@ public final class VirtualDisplayManager {
      * The returned view is already registered with this manager.
      */
     public View createWindowView(Activity activity) {
-        return VDisplayWindow.create(this, activity);
+        return VDisplayWindow.createView(this, activity);
     }
 
-    /** Shows the floating (or fullscreen) overlay over other apps. */
+    /** Shows the floating (or full screen) overlay over other apps. */
     public void attachOverlay(Activity activity) {
         try {
             if (activity != null) host = activity;
             VDisplayWindow.attachOverlay(this, activity != null ? activity : host);
+            notifyState();
         } catch (Throwable failure) {
             lastError = code(failure);
             notifyState();
@@ -357,12 +430,18 @@ public final class VirtualDisplayManager {
     public void detachOverlay() {
         try {
             VDisplayWindow.detachOverlay(this, host);
+            notifyState();
         } catch (Throwable ignored) {
             // Detaching a window that does not exist is not an error.
         }
     }
 
-    // ------------------------------------------------------------------ internals
+    /** True when the floating window may be shown (permission granted). */
+    public boolean canDrawOverlays() {
+        return VDisplayWindow.canDrawOverlays(context);
+    }
+
+    // ------------------------------------------------------------------ host activity
 
     void addListener(Listener listener) {
         if (listener != null && !listeners.contains(listener)) listeners.add(listener);
@@ -414,23 +493,18 @@ public final class VirtualDisplayManager {
         }
     }
 
+    // ------------------------------------------------------------------ internals
+
     private void requestStart() {
         if (!startQueued.compareAndSet(false, true)) return;
         worker.execute(() -> {
             try {
-                int width = preferences.getInt("width", DEFAULT_WIDTH);
-                int height = preferences.getInt("height", DEFAULT_HEIGHT);
-                int density = preferences.getInt("density", DEFAULT_DPI);
-                engine.start(width, height, density);
-                int displayId = engine.getDisplayId();
-                if (displayId <= 0) {
+                int[] size = displaySize();
+                engine.start(size[0], size[1], density());
+                if (engine.getDisplayId() <= 0) {
                     lastError = engine.getLastError() != null ? engine.getLastError() : "DISPLAY_CREATE_FAILED";
                 } else {
                     lastError = null;
-                    if (pendingLaunch) {
-                        pendingLaunch = false;
-                        launchGameOnDisplay(displayId);
-                    }
                 }
             } catch (Throwable failure) {
                 lastError = code(failure);
@@ -453,25 +527,6 @@ public final class VirtualDisplayManager {
         }
     }
 
-    private boolean launchGameOnDisplay(int displayId) {
-        try {
-            String error = VDisplayGameHost.launchOnDisplay(context, host, displayId);
-            if (error != null) {
-                lastError = error;
-                notifyState();
-                return false;
-            }
-            lastError = null;
-            notifyState();
-            return true;
-        } catch (Throwable failure) {
-            lastError = code(failure);
-            Log.w(TAG, "game launch failed", failure);
-            notifyState();
-            return false;
-        }
-    }
-
     private void ensureForegroundService() {
         try {
             Intent intent = new Intent(context, VDisplayKeepAliveService.class);
@@ -485,6 +540,39 @@ public final class VirtualDisplayManager {
             // Background start restrictions: the display keeps working while the app is visible.
             Log.w(TAG, "keep-alive service start refused", failure);
             lastError = "KEEP_ALIVE_SERVICE_UNAVAILABLE";
+        }
+    }
+
+    /** Display resolution: landscape, at most 1920x1080, never below the configured minimum. */
+    private int[] displaySize() {
+        int width = preferences.getInt("width", 0);
+        int height = preferences.getInt("height", 0);
+        if (width > 0 && height > 0) {
+            return new int[]{clamp(width, MIN_WIDTH, MAX_WIDTH), clamp(height, MIN_HEIGHT, MAX_HEIGHT)};
+        }
+        int screenWidth = 1280;
+        int screenHeight = 720;
+        try {
+            DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+            int shortSide = Math.min(metrics.widthPixels, metrics.heightPixels);
+            int longSide = Math.max(metrics.widthPixels, metrics.heightPixels);
+            if (shortSide > 0 && longSide > 0) {
+                screenWidth = longSide;
+                screenHeight = shortSide;
+            }
+        } catch (Throwable ignored) {
+            // Fall back to 1280x720.
+        }
+        return new int[]{clamp(screenWidth, MIN_WIDTH, MAX_WIDTH), clamp(screenHeight, MIN_HEIGHT, MAX_HEIGHT)};
+    }
+
+    private int density() {
+        int stored = preferences.getInt("density", 0);
+        if (stored > 0) return stored;
+        try {
+            return context.getResources().getDisplayMetrics().densityDpi;
+        } catch (Throwable failure) {
+            return DisplayMetrics.DENSITY_DEFAULT * 2;
         }
     }
 
@@ -506,17 +594,6 @@ public final class VirtualDisplayManager {
                 // Same as above.
             }
         }
-    }
-
-    private static boolean rootBinaryPresent() {
-        for (String path : SU_PATHS) {
-            try {
-                if (new File(path).exists()) return true;
-            } catch (Throwable ignored) {
-                // Ignore a single unreadable path.
-            }
-        }
-        return false;
     }
 
     static String code(Throwable failure) {

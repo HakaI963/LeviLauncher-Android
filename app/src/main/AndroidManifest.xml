@@ -503,6 +503,16 @@
             android:exported="false"
             android:process=":game" />
 
+        <!-- Keeps the launcher (and a hosted virtual display) alive while it is in the background. -->
+        <service
+            android:name="org.levimc.launcher.core.vdisplay.VDisplayKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hosts the Minecraft virtual display while the launcher is in the background" />
+        </service>
+
         <!-- MCP server details screen (endpoint, token, port, tools, live log). -->
         <activity
             android:name="org.levimc.launcher.ui.activities.McpSettingsActivity"

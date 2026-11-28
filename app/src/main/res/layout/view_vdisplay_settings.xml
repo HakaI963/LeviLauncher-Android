@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Virtual display (virtual screen) settings card.
+     Included by SettingsActivity; all wiring lives in
+     org.levimc.launcher.core.vdisplay.VDisplaySettingsBinder.bind(activity, root). -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/vdisplay_card"
+    style="@style/settings_Card">
+
+    <LinearLayout style="@style/settings_CardBody">
+
+        <!-- Master switch: run Minecraft on a virtual display instead of the normal activity -->
+        <LinearLayout style="@style/settings_Row">
+
+            <LinearLayout style="@style/settings_RowText">
+
+                <TextView
+                    style="@style/settings_RowTitle"
+                    android:text="@string/vdisplay_switch_title" />
+
+                <TextView
+                    style="@style/settings_RowDesc"
+                    android:text="@string/vdisplay_switch_desc" />
+            </LinearLayout>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_vdisplay"
+                style="@style/settings_Switch"
+                android:contentDescription="@string/vdisplay_switch_title" />
+        </LinearLayout>
+
+        <View style="@style/settings_Divider" />
+
+        <!-- Presentation: fullscreen, small window inside the launcher, or floating window -->
+        <LinearLayout
+            style="@style/settings_Row"
+            android:paddingBottom="4dp">
+
+            <LinearLayout style="@style/settings_RowText">
+
+                <TextView
+                    style="@style/settings_RowTitle"
+                    android:text="@string/vdisplay_mode_title" />
+
+                <TextView
+                    style="@style/settings_RowDesc"
+                    android:text="@string/vdisplay_mode_desc" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <org.levimc.launcher.ui.widget.SegmentedControl
+            android:id="@+id/vdisplay_mode_tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_marginBottom="10dp" />
+
+        <View style="@style/settings_Divider" />
+
+        <!-- Launch the game onto the virtual display -->
+        <LinearLayout
+            android:id="@+id/vdisplay_launch_row"
+            style="@style/settings_Row">
+
+            <LinearLayout style="@style/settings_RowText">
+
+                <TextView
+                    style="@style/settings_RowTitle"
+                    android:text="@string/vdisplay_launch_title" />
+
+                <TextView
+                    style="@style/settings_RowDesc"
+                    android:text="@string/vdisplay_launch_desc" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/vdisplay_launch_action"
+                style="@style/Widget.Levi.Button.Secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/vdisplay_launch_action" />
+        </LinearLayout>
+
+        <View style="@style/settings_Divider" />
+
+        <!-- Live status of the virtual display -->
+        <TextView
+            android:id="@+id/vdisplay_status"
+            style="@style/settings_RowDesc"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp"
+            android:text="@string/vdisplay_status_idle" />
+
+        <!-- Which backend is active: app-created display, or the optional root helper -->
+        <TextView
+            android:id="@+id/vdisplay_root_status"
+            style="@style/settings_RowDesc"
+            android:paddingBottom="10dp"
+            android:text="@string/vdisplay_root_checking" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

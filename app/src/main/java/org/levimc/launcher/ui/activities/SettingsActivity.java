@@ -569,6 +569,12 @@ public class SettingsActivity extends BaseActivity {
             mcpDetailsRow.setOnClickListener(v ->
                     startActivity(new Intent(this, org.levimc.launcher.ui.activities.McpSettingsActivity.class)));
         }
+
+        // Advanced: virtual display / window mode / keep-alive. All wiring lives in the binder.
+        View vdisplayCard = findViewById(R.id.vdisplay_card);
+        if (vdisplayCard != null) {
+            org.levimc.launcher.core.vdisplay.VDisplaySettingsBinder.bind(this, vdisplayCard);
+        }
     }
 
     // #endregion

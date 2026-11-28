@@ -2,6 +2,7 @@ package org.levimc.launcher.core.gamebridge;
 
 import android.app.Activity;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.os.IBinder;
 import android.util.Log;
@@ -16,16 +17,16 @@ import android.util.Log;
  *
  * <p>Lifecycle contract with the game activity:
  * <pre>
- *   MinecraftActivity.onCreate   -> GameBridgeService.attach(this)
- *   MinecraftActivity.onDestroy  -> GameBridgeService.detach()
+ *   MinecraftActivity.onCreate   -&gt; GameBridgeService.attach(this)
+ *   MinecraftActivity.onDestroy  -&gt; GameBridgeService.detach()
  * </pre>
- * {@link #attach(Activity)} may be called before anything ever bound to the service and
- * {@link #detach()} may be called when the service was never created: both only touch static state,
- * so the order of bind and attach does not matter.
+ * {@link #attach(Activity)} may run before anything ever bound the service, and {@link #detach()}
+ * may run when the service was never created: both only touch static state, so the order of
+ * {@code bindService} and {@code attach} does not matter.
  *
- * <p>The service also announces {@code STARTED}/{@code FINISHED}/{@code STOPPED} through
+ * <p>The service announces {@code STARTED}/{@code FINISHED}/{@code STOPPED} through
  * {@link GameStateBroadcaster} so the launcher can tell "the player closed the game" apart from
- * "the game process died" (a crash).
+ * "the game process died", which the client reports as {@code CRASHED}.
  */
 public class GameBridgeService extends Service {
 
@@ -34,17 +35,25 @@ public class GameBridgeService extends Service {
     /** True between {@link #attach(Activity)} and {@link #detach()}. */
     private static volatile boolean attached;
 
+    /** Application context kept for broadcasts that happen after the activity is gone. */
+    private static volatile Context appContext;
+
     /**
      * Records the game activity the bridge should drive and announces {@code STARTED}.
      *
      * <p>Called by the game activity when it is created. Safe to call repeatedly; the most recent
-     * activity wins. Must be called on the UI thread.
+     * activity wins. Call it on the UI thread.
      *
      * @param activity the running game activity, ignored when {@code null}
      */
     public static void attach(Activity activity) {
         if (activity == null) {
             return;
+        }
+        try {
+            appContext = activity.getApplicationContext();
+        } catch (Throwable ignored) {
+            // A detached activity still lets us store the reference below.
         }
         GameDeviceBridge.attachActivity(activity);
         attached = true;
@@ -55,15 +64,16 @@ public class GameBridgeService extends Service {
     /**
      * Forgets the game activity and announces {@code FINISHED}.
      *
-     * <p>Called by the game activity when it is destroyed. After this call every bridge method
-     * returns its fast default until the next {@link #attach(Activity)}.
+     * <p>Called by the game activity when it is destroyed. Afterwards every bridge method returns
+     * its fast default until the next {@link #attach(Activity)}. The announcement is what tells the
+     * launcher that the process ending later is not a crash.
      */
     public static void detach() {
         boolean wasAttached = attached;
         attached = false;
         GameDeviceBridge.detachActivity();
         if (wasAttached) {
-            GameStateBroadcaster.send(thisOrApplication(), GameProcessEvents.STATE_FINISHED);
+            GameStateBroadcaster.send(resolveContext(), GameProcessEvents.STATE_FINISHED);
             Log.i(TAG, "game bridge detached");
         }
     }
@@ -94,15 +104,13 @@ public class GameBridgeService extends Service {
         super.onDestroy();
     }
 
-    /**
-     * Returns a context usable for broadcasts even when {@link #detach()} runs after the activity is
-     * gone.
-     */
-    private static android.content.Context thisOrApplication() {
-        Activity activity = GameDeviceBridge.peekActivity();
-        if (activity != null) {
-            return activity.getApplicationContext();
+    /** Returns the application context captured by {@link #attach(Activity)}, or {@code null}. */
+    private static Context resolveContext() {
+        Context context = appContext;
+        if (context != null) {
+            return context;
         }
-        return null;
+        Activity activity = GameDeviceBridge.peekActivity();
+        return activity == null ? null : activity.getApplicationContext();
     }
 }

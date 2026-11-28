@@ -40,16 +40,26 @@ public final class GameSessionWatcher {
                 case GameProcessEvents.STATE_FINISHED:
                 case GameProcessEvents.STATE_STOPPED:
                     LauncherBackgroundController.allowLauncherPlayback();
+                    releaseVirtualDisplay(app);
                     break;
                 case GameProcessEvents.STATE_CRASHED:
                 case GameProcessEvents.STATE_LAUNCH_FAILED:
                     LauncherBackgroundController.allowLauncherPlayback();
+                    releaseVirtualDisplay(app);
                     announceCrash(app, detail);
                     break;
                 default:
                     break;
             }
         }));
+    }
+
+    /** Tears down a hosted virtual display once the game is gone, so no orphan window is left. */
+    private static void releaseVirtualDisplay(Context context) {
+        try {
+            org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(context).releaseGameDisplay();
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void announceCrash(Context context, String detail) {

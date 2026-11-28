@@ -8,10 +8,6 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.MappedByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,32 +18,37 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Minimal read only ELF64 reader used by the in game reverse engineering tools.
+ * Minimal read only ELF64/ELF32 reader used by the in game reverse engineering tools.
  *
  * <p>It exists so an agent can inspect a stripped Android {@code .so} from inside the launcher
- * without pulling the 342 MB file to a PC: symbol lookup, wildcard signature scanning, string search
- * and a segment/section summary. Everything is bounded on purpose — headers and section tables are
- * read into small buffers, symbol tables are streamed, and large scans walk the file in chunks with
- * a sliding overlap instead of loading it.
+ * without pulling a 342 MB file to a PC: symbol lookup, wildcard signature scanning, string search
+ * and a segment/section summary. Everything is bounded on purpose — headers and section tables go
+ * through small buffers, symbol tables are streamed in one read, and large scans walk the file in
+ * 4 MiB chunks with a sliding overlap instead of loading it into memory.
  *
  * <p>Signature patterns use the same mask format as the module template's
- * {@code gen_signatures.py}: lowercase/uppercase hex bytes separated by spaces, with {@code ??} for
- * a wildcard byte, for example {@code "7f 45 ?? 4c 0c"}. Only bytes inside executable
- * ({@code PF_X}) {@code PT_LOAD} segments are scanned, and every hit reports both the file offset
- * (what a hex editor and {@code gen_signatures.py} show) and the matching virtual address.
+ * {@code gen_signatures.py}: hex bytes separated by spaces with {@code ??} for a wildcard byte,
+ * for example {@code "7f 45 ?? 4c 0c"}. Only bytes inside executable ({@code PF_X})
+ * {@code PT_LOAD} segments are scanned, and every hit reports both the file offset (what a hex
+ * editor and {@code gen_signatures.py} see) and the matching virtual address, because the module
+ * template's {@code adj} is exactly {@code vaddr - fileOffset}.
+ *
+ * <p>All methods are stateless apart from a small header cache and are safe to call from any
+ * thread, though callers should keep them on a worker thread: a full signature scan of
+ * {@code libminecraftpe.so} reads about 100 MiB.
  */
-public final class ElfTools implements Closeable {
+public final class ElfTools {
 
     /** Maximum number of parsed ELF header sets kept in the cache. */
     private static final int CACHE_LIMIT = 4;
     /** Size of one streaming read chunk. */
     private static final int CHUNK_SIZE = 4 * 1024 * 1024;
-    /** Hard cap for a fully buffered symbol table. */
+    /** Hard cap for a fully buffered symbol table section. */
     private static final long SYMBOL_TABLE_CAP = 64L * 1024 * 1024;
-    /** Hard cap for a fully buffered string table. */
+    /** Hard cap for a fully buffered string table section. */
     private static final long STRING_TABLE_CAP = 64L * 1024 * 1024;
-    /** Default page size used when a symbol is not covered by any program header. */
-    private static final int DEFAULT_ALIGN = 0x1000;
+    /** Minimum length of a printable string reported by {@link #stringsJson}. */
+    private static final int MIN_STRING_LENGTH = 6;
 
     private static final String SYMBOL_TYPES = "NOTYPE,OBJECT,FUNC,SECTION,FILE,COMMON,TLS,IFUNC";
     private static final String SYMBOL_BINDINGS = "LOCAL,GLOBAL,WEAK";
@@ -56,31 +57,18 @@ public final class ElfTools implements Closeable {
             new LinkedHashMap<String, CachedElf>(4, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, CachedElf> eldest) {
-                    if (size() > CACHE_LIMIT) {
-                        eldest.getValue().close();
-                        return true;
-                    }
-                    return false;
+                    return size() > CACHE_LIMIT;
                 }
             };
 
     private ElfTools() {
     }
 
-    /** Drops every cached ELF header set; call when the game version changes. */
+    /** Drops every cached ELF header set; call it after the game version changed on disk. */
     public static void clearCache() {
         synchronized (CACHE) {
-            for (CachedElf cached : CACHE.values()) {
-                cached.close();
-            }
             CACHE.clear();
         }
-    }
-
-    /** Releases the cache; {@link ElfTools} is stateless otherwise. */
-    @Override
-    public void close() {
-        clearCache();
     }
 
     // ------------------------------------------------------------------ symbols
@@ -88,15 +76,15 @@ public final class ElfTools implements Closeable {
     /**
      * Lists symbols whose name matches {@code filter}.
      *
-     * <p>{@code filter == null} or empty lists every symbol. A filter starting with {@code re:} is a
-     * regular expression, anything else is a case insensitive substring. The reflection symbols of
-     * {@code .dynsym} come first, {@code .symtab} (when the library is not stripped) is appended.
+     * <p>An empty filter lists everything. A filter starting with {@code re:} is a regular
+     * expression, anything else is a case insensitive substring. {@code .dynsym} symbols come
+     * first, {@code .symtab} is appended when the library is not stripped.
      *
      * @param libPath path of the ELF file
      * @param filter  case insensitive substring, {@code re:pattern}, or {@code null}
      * @param limit   maximum number of symbol objects in the reply (1..2000, default 200)
-     * @return JSON {@code {ok, symbols:[{name,value,valueHex,size,fileOffset,type,binding,shndx}],
-     * total, truncated}}
+     * @return JSON {@code {ok, lib, symbols:[{name,value,valueHex,size,fileOffset,fileOffsetHex,
+     * type,binding,shndx}], total, truncated, filter}}
      */
     public static String symbolsJson(String libPath, String filter, int limit) {
         JSONObject out = new JSONObject();
@@ -107,23 +95,22 @@ public final class ElfTools implements Closeable {
             List<SymbolEntry> entries = readSymbols(elf);
             JSONArray array = new JSONArray();
             int total = 0;
-            boolean truncated = false;
             for (SymbolEntry entry : entries) {
                 if (!matcher.matches(entry.name)) {
                     continue;
                 }
                 total++;
                 if (array.length() >= cap) {
-                    truncated = true;
                     continue;
                 }
+                long fileOffset = entry.shndx == 0 ? -1L : elf.vaddrToOffset(entry.value);
                 JSONObject item = new JSONObject();
                 item.put("name", entry.name);
                 item.put("value", entry.value);
                 item.put("valueHex", hex(entry.value));
                 item.put("size", entry.size);
-                item.put("fileOffset", entry.shndx == 0 ? -1L : elf.vaddrToOffset(entry.value));
-                item.put("fileOffsetHex", entry.shndx == 0 ? "" : hex(elf.vaddrToOffset(entry.value)));
+                item.put("fileOffset", fileOffset);
+                item.put("fileOffsetHex", fileOffset < 0 ? "" : hex(fileOffset));
                 item.put("type", symbolTypeName(entry.type));
                 item.put("binding", symbolBindingName(entry.binding));
                 item.put("shndx", entry.shndx);
@@ -133,21 +120,21 @@ public final class ElfTools implements Closeable {
             out.put("lib", elf.path);
             out.put("symbols", array);
             out.put("total", total);
-            out.put("truncated", truncated);
+            out.put("truncated", total > array.length());
             out.put("filter", filter == null ? "" : filter);
         } catch (Throwable t) {
-            return error(out, t);
+            return errorJson(out, t);
         }
         return out.toString();
     }
 
     /**
-     * Resolves one symbol name to its address/offset, or one {@code 0x} address back to its symbols.
+     * Resolves one symbol name to vaddr/file offset/size, or one {@code 0x} address back to symbols.
      *
      * @param libPath path of the ELF file
-     * @param symbol  plain symbol name, or {@code 0x1234} to search by virtual address
-     * @return JSON {@code {ok, name, vaddr, vaddrHex, fileOffset, size}} or
-     * {@code {ok, vaddr, fileOffset, symbols:[...]}} for an address lookup
+     * @param symbol  a plain symbol name, or {@code 0x1234} to look an address up
+     * @return JSON {@code {ok, name, vaddr, vaddrHex, fileOffset, fileOffsetHex, size}} or, for an
+     * address query, {@code {ok, vaddr, fileOffset, symbols:[{name,size,type,binding}]}}
      */
     public static String symbolOffsetJson(String libPath, String symbol) {
         JSONObject out = new JSONObject();
@@ -162,73 +149,69 @@ public final class ElfTools implements Closeable {
             if (address != null) {
                 JSONArray names = new JSONArray();
                 for (SymbolEntry entry : entries) {
-                    if (entry.value == address) {
-                        JSONObject item = new JSONObject();
-                        item.put("name", entry.name);
-                        item.put("size", entry.size);
-                        item.put("type", symbolTypeName(entry.type));
-                        item.put("binding", symbolBindingName(entry.binding));
-                        names.put(item);
+                    if (entry.value != address) {
+                        continue;
                     }
+                    JSONObject item = new JSONObject();
+                    item.put("name", entry.name);
+                    item.put("size", entry.size);
+                    item.put("type", symbolTypeName(entry.type));
+                    item.put("binding", symbolBindingName(entry.binding));
+                    names.put(item);
                 }
+                long fileOffset = elf.vaddrToOffset(address);
                 out.put("ok", true);
                 out.put("lib", elf.path);
                 out.put("query", query);
                 out.put("vaddr", address);
                 out.put("vaddrHex", hex(address));
-                out.put("fileOffset", elf.vaddrToOffset(address));
-                out.put("fileOffsetHex", hex(elf.vaddrToOffset(address)));
+                out.put("fileOffset", fileOffset);
+                out.put("fileOffsetHex", fileOffset < 0 ? "" : hex(fileOffset));
                 out.put("symbols", names);
                 return out.toString();
             }
-            SymbolEntry exact = null;
-            SymbolEntry demangledMatch = null;
+
+            SymbolEntry hit = null;
+            SymbolEntry versioned = null;
             for (SymbolEntry entry : entries) {
                 if (entry.name.equals(query)) {
-                    exact = entry;
+                    hit = entry;
                     break;
                 }
-                if (demangledMatch == null && entry.name.startsWith(query + "@")) {
-                    demangledMatch = entry;
+                if (versioned == null && entry.name.startsWith(query + "@")) {
+                    versioned = entry;
                 }
             }
-            if (exact == null && demangledMatch == null) {
-                List<SymbolEntry> matches = new ArrayList<>();
+            if (hit == null && versioned == null) {
+                JSONArray candidates = new JSONArray();
                 for (SymbolEntry entry : entries) {
-                    if (entry.name.contains(query)) {
-                        matches.add(entry);
-                    }
-                    if (matches.size() >= 20) {
-                        break;
+                    if (entry.name.contains(query) && candidates.length() < 20) {
+                        candidates.put(entry.name);
                     }
                 }
                 out.put("ok", false);
                 out.put("lib", elf.path);
                 out.put("query", query);
                 out.put("error", "symbol not found");
-                JSONArray suggestions = new JSONArray();
-                for (SymbolEntry entry : matches) {
-                    suggestions.put(entry.name);
-                }
-                out.put("candidates", suggestions);
+                out.put("candidates", candidates);
                 return out.toString();
             }
-            SymbolEntry hit = exact != null ? exact : demangledMatch;
-            long vaddr = hit.value;
+            SymbolEntry resolved = hit != null ? hit : versioned;
+            long fileOffset = resolved.shndx == 0 ? -1L : elf.vaddrToOffset(resolved.value);
             out.put("ok", true);
             out.put("lib", elf.path);
             out.put("query", query);
-            out.put("name", hit.name);
-            out.put("vaddr", vaddr);
-            out.put("vaddrHex", hex(vaddr));
-            out.put("fileOffset", hit.shndx == 0 ? -1L : elf.vaddrToOffset(vaddr));
-            out.put("fileOffsetHex", hit.shndx == 0 ? "" : hex(elf.vaddrToOffset(vaddr)));
-            out.put("size", hit.size);
-            out.put("type", symbolTypeName(hit.type));
-            out.put("binding", symbolBindingName(hit.binding));
-            out.put("shndx", hit.shndx);
+            out.put("name", resolved.name);
+            out.put("vaddr", resolved.value);
+            out.put("vaddrHex", hex(resolved.value));
+            out.put("fileOffset", fileOffset);
+            out.put("fileOffsetHex", fileOffset < 0 ? "" : hex(fileOffset));
+            out.put("size", resolved.size);
+            out.put("type", symbolTypeName(resolved.type));
+            out.put("binding", symbolBindingName(resolved.binding));
+            out.put("shndx", resolved.shndx);
         } catch (Throwable t) {
-            return error(out, t);
+            return errorJson(out, t);
         }
         return out.toString();
     }
@@ -239,10 +222,10 @@ public final class ElfTools implements Closeable {
      * Scans the executable segments for a wildcard byte pattern.
      *
      * @param libPath    path of the ELF file
-     * @param hexPattern space separated hex bytes, {@code ??} as wildcard ({@code "7f 45 ?? 4c"})
+     * @param hexPattern space separated hex bytes with {@code ??} wildcards, e.g. {@code "7f 45 ?? 4c"}
      * @param maxHits    stop after this many hits (1..200, default 50)
-     * @return JSON {@code {ok, hits:[{fileOffset,fileOffsetHex,vaddr,vaddrHex,contextHex,segment}],
-     * truncated, scannedBytes, patternBytes}}
+     * @return JSON {@code {ok, lib, pattern, patternBytes, wildcards, hits:[{fileOffset,
+     * fileOffsetHex,vaddr,vaddrHex,contextHex,segment}], hitCount, truncated, scannedBytes}}
      */
     public static String scanSignatureJson(String libPath, String hexPattern, int maxHits) {
         JSONObject out = new JSONObject();
@@ -251,10 +234,7 @@ public final class ElfTools implements Closeable {
         try {
             mask = PatternMask.parse(hexPattern);
         } catch (Throwable t) {
-            return error(out, t);
-        }
-        if (mask.length == 0) {
-            return error(out, "empty pattern");
+            return errorJson(out, t);
         }
         JSONArray hits = new JSONArray();
         long scanned = 0;
@@ -262,79 +242,78 @@ public final class ElfTools implements Closeable {
         RandomAccessFile raf = null;
         try {
             ElfFile elf = open(libPath);
-            raf = new RandomAccessFile(elf.path, "r");
-            List<Segment> execSegments = elf.executableSegments();
-            if (execSegments.isEmpty()) {
+            if (elf.executableSegments().isEmpty()) {
                 out.put("ok", false);
                 out.put("lib", elf.path);
                 out.put("error", "no executable PT_LOAD segment");
                 return out.toString();
             }
+            raf = new RandomAccessFile(elf.path, "r");
+            long fileLength = raf.length();
             byte[] needle = mask.anchor();
-            int anchorOffset = mask.anchorOffset;
             byte[] chunk = new byte[CHUNK_SIZE + mask.length + 64];
-            for (Segment segment : execSegments) {
+            for (Segment segment : elf.executableSegments()) {
                 if (truncated) {
                     break;
                 }
-                long segmentSize = (int) Math.min(segment.fileSize, raf.length() - segment.offset);
+                long segmentSize = Math.min(segment.fileSize, Math.max(0L, fileLength - segment.offset));
                 if (segmentSize <= 0) {
                     continue;
                 }
-                long position = 0;
+                long chunkStart = 0L;
                 int carry = 0;
-                while (position < segmentSize) {
+                while (chunkStart + carry < segmentSize) {
                     if (Thread.currentThread().isInterrupted()) {
                         truncated = true;
                         break;
                     }
-                    int want = (int) Math.min(CHUNK_SIZE, segmentSize - position);
-                    int read = readFully(raf, segment.offset + position, chunk, carry, want);
-                    int available = carry + read;
-                    if (available < mask.length) {
+                    int want = (int) Math.min(CHUNK_SIZE, segmentSize - (chunkStart + carry));
+                    if (want <= 0) {
                         break;
                     }
-                    int base = 0;
-                    while (base + mask.length <= available) {
-                        int found = indexOf(chunk, base, available, needle);
+                    int read = readFully(raf, segment.offset + chunkStart + carry, chunk, carry, want);
+                    if (read <= 0) {
+                        break;
+                    }
+                    scanned += read;
+                    int available = carry + read;
+                    int lastStart = available - mask.length;
+                    int searchFrom = 0;
+                    while (lastStart >= 0 && searchFrom <= lastStart) {
+                        int found = indexOf(chunk, searchFrom, available, needle);
                         if (found < 0) {
                             break;
                         }
-                        int candidate = found - anchorOffset;
-                        if (candidate >= base && mask.matches(chunk, candidate)) {
-                            long fileOffset = segment.offset + position - carry + candidate;
+                        int candidate = found - mask.anchorOffset;
+                        if (candidate >= carry && candidate <= lastStart && mask.matches(chunk, candidate)) {
+                            long fileOffset = segment.offset + chunkStart + candidate;
                             JSONObject hit = new JSONObject();
                             hit.put("fileOffset", fileOffset);
                             hit.put("fileOffsetHex", hex(fileOffset));
                             long vaddr = elf.offsetToVaddr(fileOffset);
                             hit.put("vaddr", vaddr);
                             hit.put("vaddrHex", hex(vaddr));
-                            hit.put("contextHex", contextHex(raf, fileOffset, mask.length));
+                            hit.put("contextHex", contextHex(raf, fileOffset, mask.length, fileLength));
                             hit.put("segment", hex(segment.vaddr));
                             hits.put(hit);
                             if (hits.length() >= cap) {
                                 truncated = true;
                                 break;
                             }
-                        }
-                        base = candidate >= base ? candidate + 1 : found + 1;
-                        if (base < 0) {
-                            base = found + 1;
+                            searchFrom = candidate + 1;
+                        } else {
+                            searchFrom = found + 1;
                         }
                     }
-                    scanned += read;
                     if (truncated) {
                         break;
                     }
-                    if (read < want) {
-                        break;
+                    int overlap = Math.min(mask.length - 1, available);
+                    if (overlap > 0) {
+                        System.arraycopy(chunk, available - overlap, chunk, 0, overlap);
                     }
-                    int overlap = mask.length - 1;
-                    carry = Math.min(overlap, available);
-                    if (carry > 0) {
-                        System.arraycopy(chunk, available - carry, chunk, 0, carry);
-                    }
-                    position += read;
+                    chunkStart = chunkStart + available - overlap;
+                    carry = overlap;
                 }
             }
             out.put("ok", true);
@@ -347,7 +326,7 @@ public final class ElfTools implements Closeable {
             out.put("truncated", truncated);
             out.put("scannedBytes", scanned);
         } catch (Throwable t) {
-            return error(out, t);
+            return errorJson(out, t);
         } finally {
             closeQuietly(raf);
         }
@@ -362,7 +341,8 @@ public final class ElfTools implements Closeable {
      * @param libPath path of the ELF file
      * @param filter  case insensitive substring, {@code re:pattern}, or {@code null} for everything
      * @param limit   maximum number of strings in the reply (1..5000, default 200)
-     * @return JSON {@code {ok, strings:[{value,fileOffset,vaddr,length}], total, truncated}}
+     * @return JSON {@code {ok, lib, strings:[{value,length,fileOffset,fileOffsetHex,vaddr,
+     * vaddrHex}], total, truncated, minLength}}
      */
     public static String stringsJson(String libPath, String filter, int limit) {
         JSONObject out = new JSONObject();
@@ -377,9 +357,9 @@ public final class ElfTools implements Closeable {
             raf = new RandomAccessFile(elf.path, "r");
             long size = raf.length();
             byte[] chunk = new byte[CHUNK_SIZE];
-            StringBuilder current = new StringBuilder(96);
-            long currentOffset = -1;
-            long position = 0;
+            StringBuilder current = new StringBuilder(128);
+            long currentOffset = -1L;
+            long position = 0L;
             while (position < size) {
                 if (Thread.currentThread().isInterrupted()) {
                     truncated = true;
@@ -396,58 +376,50 @@ public final class ElfTools implements Closeable {
                             currentOffset = position + i;
                         }
                         current.append((char) b);
-                    } else {
-                        if (current.length() >= 6 && matcher.matches(current)) {
-                            total++;
-                            if (array.length() < cap) {
-                                JSONObject item = new JSONObject();
-                                item.put("value", current.toString());
-                                item.put("length", current.length());
-                                item.put("fileOffset", currentOffset);
-                                item.put("fileOffsetHex", hex(currentOffset));
-                                long vaddr = elf.offsetToVaddr(currentOffset);
-                                item.put("vaddr", vaddr);
-                                item.put("vaddrHex", hex(vaddr));
-                                array.put(item);
-                            } else {
-                                truncated = true;
-                            }
-                        }
-                        current.setLength(0);
+                        continue;
                     }
+                    total += collect(current, currentOffset, total, matcher, array, cap, elf);
+                    current.setLength(0);
                 }
                 position += read;
-                if (truncated && array.length() >= cap) {
-                    // Keep scanning only to report a truthful `total` when the cap was reached.
-                    if (total > cap * 8L) {
-                        break;
-                    }
-                }
             }
-            if (current.length() >= 6 && matcher.matches(current)) {
-                total++;
-                if (array.length() < cap) {
-                    JSONObject item = new JSONObject();
-                    item.put("value", current.toString());
-                    item.put("length", current.length());
-                    item.put("fileOffset", currentOffset);
-                    item.put("fileOffsetHex", hex(currentOffset));
-                    item.put("vaddr", elf.offsetToVaddr(currentOffset));
-                    array.put(item);
-                }
-            }
+            total += collect(current, currentOffset, total, matcher, array, cap, elf);
             out.put("ok", true);
             out.put("lib", elf.path);
             out.put("strings", array);
             out.put("total", total);
             out.put("truncated", truncated || total > array.length());
-            out.put("minLength", 6);
+            out.put("minLength", MIN_STRING_LENGTH);
         } catch (Throwable t) {
-            return error(out, t);
+            return errorJson(out, t);
         } finally {
             closeQuietly(raf);
         }
         return out.toString();
+    }
+
+    /**
+     * Appends the finished string to the reply when it is long and matching enough.
+     *
+     * @return 1 when the string counted towards {@code total}, 0 otherwise
+     */
+    private static int collect(StringBuilder current, long offset, long seen, NameFilter matcher,
+                               JSONArray array, int cap, ElfFile elf) throws JSONException {
+        if (current.length() < MIN_STRING_LENGTH || !matcher.matches(current)) {
+            return 0;
+        }
+        if (array.length() < cap) {
+            long vaddr = elf.offsetToVaddr(offset);
+            JSONObject item = new JSONObject();
+            item.put("value", current.toString());
+            item.put("length", current.length());
+            item.put("fileOffset", offset);
+            item.put("fileOffsetHex", hex(offset));
+            item.put("vaddr", vaddr);
+            item.put("vaddrHex", hex(vaddr));
+            array.put(item);
+        }
+        return 1;
     }
 
     // ----------------------------------------------------------------- segments
@@ -456,8 +428,8 @@ public final class ElfTools implements Closeable {
      * Summarises the program headers and the section table so offsets can be reasoned about.
      *
      * @param libPath path of the ELF file
-     * @return JSON {@code {ok, lib, size, class, machine, entry, segments:[...], sections:[...],
-     * text:{vaddr,fileOffset,size}}}
+     * @return JSON {@code {ok, lib, size, elfClass, littleEndian, machine, type, entry, segments,
+     * sections, text, vaddrToOffsetBias}}
      */
     public static String segmentsJson(String libPath) {
         JSONObject out = new JSONObject();
@@ -491,7 +463,7 @@ public final class ElfTools implements Closeable {
             out.put("segments", segments);
 
             JSONArray sections = new JSONArray();
-            for (Section section : elf.sectionList()) {
+            for (Section section : elf.sections) {
                 JSONObject item = new JSONObject();
                 item.put("index", section.index);
                 item.put("name", section.name);
@@ -505,6 +477,7 @@ public final class ElfTools implements Closeable {
                 sections.put(item);
             }
             out.put("sections", sections);
+
             Section text = elf.section(".text");
             if (text != null) {
                 JSONObject item = new JSONObject();
@@ -515,9 +488,9 @@ public final class ElfTools implements Closeable {
                 item.put("size", text.size);
                 out.put("text", item);
             }
-            out.put("vaddrToOffsetBias", hex(elf.biasFor(elf.entry)));
+            out.put("vaddrToOffsetBias", elf.biasFor(elf.entry));
         } catch (Throwable t) {
-            return error(out, t);
+            return errorJson(out, t);
         }
         return out.toString();
     }
@@ -551,7 +524,8 @@ public final class ElfTools implements Closeable {
         RandomAccessFile raf = null;
         try {
             raf = new RandomAccessFile(elf.path, "r");
-            for (Section section : elf.sectionList()) {
+            int entrySize = elf.is64 ? 24 : 16;
+            for (Section section : elf.sections) {
                 if (section.type != SHT_DYNSYM && section.type != SHT_SYMTAB) {
                     continue;
                 }
@@ -561,9 +535,9 @@ public final class ElfTools implements Closeable {
                 }
                 byte[] strTab = readRange(raf, strings.offset, (int) Math.min(strings.size, STRING_TABLE_CAP));
                 byte[] symTab = readRange(raf, section.offset, (int) section.size);
-                int count = symTab.length / 24;
+                int count = symTab.length / entrySize;
                 for (int i = 0; i < count; i++) {
-                    int base = i * 24;
+                    int base = i * entrySize;
                     int nameOffset = readInt(symTab, base, elf.littleEndian);
                     if (nameOffset <= 0 || nameOffset >= strTab.length) {
                         continue;
@@ -572,10 +546,21 @@ public final class ElfTools implements Closeable {
                     if (name.isEmpty()) {
                         continue;
                     }
-                    int info = symTab[base + 4] & 0xff;
-                    int shndx = readShort(symTab, base + 6, elf.littleEndian);
-                    long value = readLong(symTab, base + 8, elf.littleEndian);
-                    long size = readLong(symTab, base + 16, elf.littleEndian);
+                    int info;
+                    int shndx;
+                    long value;
+                    long size;
+                    if (elf.is64) {
+                        info = symTab[base + 4] & 0xff;
+                        shndx = readShort(symTab, base + 6, elf.littleEndian);
+                        value = readLong(symTab, base + 8, elf.littleEndian);
+                        size = readLong(symTab, base + 16, elf.littleEndian);
+                    } else {
+                        value = readInt(symTab, base + 4, elf.littleEndian) & 0xffffffffL;
+                        size = readInt(symTab, base + 8, elf.littleEndian) & 0xffffffffL;
+                        info = symTab[base + 12] & 0xff;
+                        shndx = readShort(symTab, base + 14, elf.littleEndian);
+                    }
                     entries.add(new SymbolEntry(name, value, size, info & 0x0f, (info >> 4) & 0x0f, shndx));
                 }
             }
@@ -586,7 +571,7 @@ public final class ElfTools implements Closeable {
     }
 
     private static long readLong(byte[] data, int offset, boolean littleEndian) {
-        long value = 0;
+        long value = 0L;
         if (littleEndian) {
             for (int i = 7; i >= 0; i--) {
                 value = (value << 8) | (data[offset + i] & 0xffL);
@@ -597,6 +582,13 @@ public final class ElfTools implements Closeable {
             }
         }
         return value;
+    }
+
+    private static long readWord(byte[] data, int offset, boolean is64, boolean littleEndian) {
+        if (is64) {
+            return readLong(data, offset, littleEndian);
+        }
+        return readInt(data, offset, littleEndian) & 0xffffffffL;
     }
 
     private static int readInt(byte[] data, int offset, boolean littleEndian) {
@@ -635,6 +627,9 @@ public final class ElfTools implements Closeable {
 
     private static int readFully(RandomAccessFile raf, long offset, byte[] buffer, int bufferOffset, int length)
             throws IOException {
+        if (length <= 0) {
+            return 0;
+        }
         raf.seek(offset);
         int total = 0;
         while (total < length) {
@@ -647,21 +642,20 @@ public final class ElfTools implements Closeable {
         return total;
     }
 
-    private static String contextHex(RandomAccessFile raf, long center, int length) {
+    private static String contextHex(RandomAccessFile raf, long center, int length, long fileLength) {
         int before = 16;
         int after = 16;
-        int total = before + length + after;
-        byte[] buffer = new byte[total];
         long start = center - before;
-        int filled = 0;
-        if (start >= 0) {
-            filled = readFully(raf, start, buffer, before, length + after);
-            filled += before;
-        } else {
-            int shift = (int) -start;
-            filled = readFully(raf, 0, buffer, before - shift, length + after);
-            filled += before - shift;
+        if (start < 0) {
+            start = 0;
         }
+        long end = Math.min(center + length + after, fileLength);
+        int size = (int) Math.max(0L, end - start);
+        if (size <= 0) {
+            return "";
+        }
+        byte[] buffer = new byte[size];
+        int filled = readFully(raf, start, buffer, 0, size);
         StringBuilder sb = new StringBuilder(filled * 3);
         for (int i = 0; i < filled; i++) {
             if (i > 0) {
@@ -712,22 +706,16 @@ public final class ElfTools implements Closeable {
         return "0x" + Long.toHexString(value);
     }
 
-    private static JSONObject error(JSONObject out, Throwable t) {
-        try {
-            out.put("ok", false);
-            out.put("error", t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()));
-        } catch (JSONException ignored) {
-            return new JSONObject();
-        }
-        return out;
+    private static String errorJson(JSONObject out, Throwable t) {
+        return error(out, t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()));
     }
 
     private static String error(JSONObject out, String message) {
         try {
             out.put("ok", false);
             out.put("error", message);
-        } catch (JSONException ignored) {
-            return "{\"ok\":false}";
+        } catch (JSONException e) {
+            return "{\"ok\":false,\"error\":\"json failure\"}";
         }
         return out.toString();
     }
@@ -739,7 +727,7 @@ public final class ElfTools implements Closeable {
         try {
             closeable.close();
         } catch (IOException ignored) {
-            // Nothing useful to do; the file is read only.
+            // Read only file, nothing useful to do.
         }
     }
 
@@ -755,42 +743,73 @@ public final class ElfTools implements Closeable {
 
     private static String programTypeName(int type) {
         switch (type) {
-            case PT_NULL: return "PT_NULL";
-            case PT_LOAD: return "PT_LOAD";
-            case PT_DYNAMIC: return "PT_DYNAMIC";
-            case PT_INTERP: return "PT_INTERP";
-            case PT_NOTE: return "PT_NOTE";
-            case PT_PHDR: return "PT_PHDR";
-            case PT_TLS: return "PT_TLS";
-            case PT_GNU_EH_FRAME: return "PT_GNU_EH_FRAME";
-            case PT_GNU_STACK: return "PT_GNU_STACK";
-            case PT_GNU_RELRO: return "PT_GNU_RELRO";
-            default: return "PT_" + Integer.toHexString(type);
+            case PT_NULL:
+                return "PT_NULL";
+            case PT_LOAD:
+                return "PT_LOAD";
+            case PT_DYNAMIC:
+                return "PT_DYNAMIC";
+            case PT_INTERP:
+                return "PT_INTERP";
+            case PT_NOTE:
+                return "PT_NOTE";
+            case PT_PHDR:
+                return "PT_PHDR";
+            case PT_TLS:
+                return "PT_TLS";
+            case PT_GNU_EH_FRAME:
+                return "PT_GNU_EH_FRAME";
+            case PT_GNU_STACK:
+                return "PT_GNU_STACK";
+            case PT_GNU_RELRO:
+                return "PT_GNU_RELRO";
+            default:
+                return "PT_" + Integer.toHexString(type);
         }
     }
 
     private static String sectionTypeName(int type) {
         switch (type) {
-            case SHT_NULL: return "SHT_NULL";
-            case SHT_PROGBITS: return "SHT_PROGBITS";
-            case SHT_SYMTAB: return "SHT_SYMTAB";
-            case SHT_STRTAB: return "SHT_STRTAB";
-            case SHT_RELA: return "SHT_RELA";
-            case SHT_HASH: return "SHT_HASH";
-            case SHT_DYNAMIC: return "SHT_DYNAMIC";
-            case SHT_NOTE: return "SHT_NOTE";
-            case SHT_NOBITS: return "SHT_NOBITS";
-            case SHT_REL: return "SHT_REL";
-            case SHT_DYNSYM: return "SHT_DYNSYM";
-            case SHT_INIT_ARRAY: return "SHT_INIT_ARRAY";
-            case SHT_FINI_ARRAY: return "SHT_FINI_ARRAY";
-            case SHT_GNU_HASH: return "SHT_GNU_HASH";
-            case SHT_GNU_VERDEF: return "SHT_GNU_VERDEF";
-            case SHT_GNU_VERNEED: return "SHT_GNU_VERNEED";
-            case SHT_GNU_VERSYM: return "SHT_GNU_VERSYM";
-            case SHT_ANDROID_REL: return "SHT_ANDROID_REL";
-            case SHT_ANDROID_RELA: return "SHT_ANDROID_RELA";
-            default: return "SHT_" + Integer.toHexString(type);
+            case SHT_NULL:
+                return "SHT_NULL";
+            case SHT_PROGBITS:
+                return "SHT_PROGBITS";
+            case SHT_SYMTAB:
+                return "SHT_SYMTAB";
+            case SHT_STRTAB:
+                return "SHT_STRTAB";
+            case SHT_RELA:
+                return "SHT_RELA";
+            case SHT_HASH:
+                return "SHT_HASH";
+            case SHT_DYNAMIC:
+                return "SHT_DYNAMIC";
+            case SHT_NOTE:
+                return "SHT_NOTE";
+            case SHT_NOBITS:
+                return "SHT_NOBITS";
+            case SHT_REL:
+                return "SHT_REL";
+            case SHT_DYNSYM:
+                return "SHT_DYNSYM";
+            case SHT_INIT_ARRAY:
+                return "SHT_INIT_ARRAY";
+            case SHT_FINI_ARRAY:
+                return "SHT_FINI_ARRAY";
+            case SHT_GNU_HASH:
+                return "SHT_GNU_HASH";
+            case SHT_GNU_VERDEF:
+                return "SHT_GNU_VERDEF";
+            case SHT_GNU_VERNEED:
+                return "SHT_GNU_VERNEED";
+            case SHT_GNU_VERSYM:
+                return "SHT_GNU_VERSYM";
+            case SHT_ANDROID_REL:
+                return "SHT_ANDROID_REL";
+            case SHT_ANDROID_RELA:
+                return "SHT_ANDROID_RELA";
+            default:
+                return "SHT_" + Integer.toHexString(type);
         }
     }
 
@@ -857,7 +876,7 @@ public final class ElfTools implements Closeable {
 
     // ------------------------------------------------------------------ records
 
-    /** One dynamic or static symbol. */
+    /** One dynamic or static symbol table entry. */
     private static final class SymbolEntry {
         final String name;
         final long value;
@@ -887,7 +906,8 @@ public final class ElfTools implements Closeable {
         final long memSize;
         final long align;
 
-        Segment(int index, int type, int flags, long offset, long vaddr, long fileSize, long memSize, long align) {
+        Segment(int index, int type, int flags, long offset, long vaddr,
+                long fileSize, long memSize, long align) {
             this.index = index;
             this.type = type;
             this.flags = flags;
@@ -902,6 +922,7 @@ public final class ElfTools implements Closeable {
     /** One section header. */
     private static final class Section {
         final int index;
+        final int nameOffset;
         final String name;
         final int type;
         final long flags;
@@ -910,8 +931,10 @@ public final class ElfTools implements Closeable {
         final long size;
         final int link;
 
-        Section(int index, String name, int type, long flags, long addr, long offset, long size, int link) {
+        Section(int index, int nameOffset, String name, int type, long flags,
+                long addr, long offset, long size, int link) {
             this.index = index;
+            this.nameOffset = nameOffset;
             this.name = name;
             this.type = type;
             this.flags = flags;
@@ -958,35 +981,36 @@ public final class ElfTools implements Closeable {
                     throw new IOException("truncated ELF header");
                 }
                 if ((ident[0] & 0xff) != 0x7f || ident[1] != 'E' || ident[2] != 'L' || ident[3] != 'F') {
-                    throw new IOException("not an ELF file");
+                    throw new IOException("not an ELF file: " + file.getAbsolutePath());
                 }
                 boolean is64 = ident[4] == 2;
                 boolean littleEndian = ident[5] != 2;
                 int elfType = readShort(ident, 16, littleEndian);
                 int machine = readShort(ident, 18, littleEndian);
-                long entry = is64 ? readLong(ident, 24, littleEndian) : readInt(ident, 24, littleEndian) & 0xffffffffL;
-                long phoff = is64 ? readLong(ident, 32, littleEndian) : readInt(ident, 28, littleEndian) & 0xffffffffL;
-                long shoff = is64 ? readLong(ident, 40, littleEndian) : readInt(ident, 32, littleEndian) & 0xffffffffL;
+                long entry = readWord(ident, 24, is64, littleEndian);
+                long phoff = readWord(ident, is64 ? 32 : 28, is64, littleEndian);
+                long shoff = readWord(ident, is64 ? 40 : 32, is64, littleEndian);
                 int phentsize = readShort(ident, is64 ? 54 : 42, littleEndian);
                 int phnum = readShort(ident, is64 ? 56 : 44, littleEndian);
                 int shentsize = readShort(ident, is64 ? 58 : 46, littleEndian);
                 int shnum = readShort(ident, is64 ? 60 : 48, littleEndian);
                 int shstrndx = readShort(ident, is64 ? 62 : 50, littleEndian);
 
-                ElfFile elfFile = new ElfFile(file.getAbsolutePath(), size, is64, littleEndian, machine, elfType, entry);
+                ElfFile elf = new ElfFile(file.getAbsolutePath(), size, is64, littleEndian,
+                        machine, elfType, entry);
 
-                if (phnum > 0 && phentsize >= 32 && phoff > 0 && phoff < size) {
-                    int total = phnum * phentsize;
-                    if (total > 0 && total < 4 * 1024 * 1024) {
-                        byte[] table = readRange(raf, phoff, total);
+                int minPhentsize = is64 ? 56 : 32;
+                if (phnum > 0 && phentsize >= minPhentsize && phoff > 0 && phoff < size) {
+                    long total = (long) phnum * phentsize;
+                    if (total > 0 && total < 4L * 1024 * 1024) {
+                        byte[] table = readRange(raf, phoff, (int) total);
                         for (int i = 0; i < phnum; i++) {
                             int base = i * phentsize;
-                            if (base + phentsize > table.length) {
+                            if (base + minPhentsize > table.length) {
                                 break;
                             }
                             int type = readInt(table, base, littleEndian);
-                            int flags = is64
-                                    ? readInt(table, base + 4, littleEndian)
+                            int flags = is64 ? readInt(table, base + 4, littleEndian)
                                     : readInt(table, base + 24, littleEndian);
                             long offset = is64 ? readLong(table, base + 8, littleEndian)
                                     : readInt(table, base + 4, littleEndian) & 0xffffffffL;
@@ -998,70 +1022,62 @@ public final class ElfTools implements Closeable {
                                     : readInt(table, base + 20, littleEndian) & 0xffffffffL;
                             long align = is64 ? readLong(table, base + 48, littleEndian)
                                     : readInt(table, base + 28, littleEndian) & 0xffffffffL;
-                            elfFile.segments.add(new Segment(i, type, flags, offset, vaddr, fileSize, memSize, align));
+                            elf.segments.add(new Segment(i, type, flags, offset, vaddr,
+                                    fileSize, memSize, align));
                         }
                     }
                 }
 
-                if (shnum > 0 && shentsize >= 40 && shoff > 0 && shoff < size) {
+                int minShentsize = is64 ? 64 : 40;
+                if (shnum > 0 && shentsize >= minShentsize && shoff > 0 && shoff < size) {
                     long total = (long) shnum * shentsize;
                     if (total > 0 && total < 64L * 1024 * 1024) {
                         byte[] table = readRange(raf, shoff, (int) total);
-                        Section[] parsed = new Section[shnum];
+                        Section[] raw = new Section[shnum];
                         for (int i = 0; i < shnum; i++) {
                             int base = i * shentsize;
-                            if (base + shentsize > table.length) {
+                            if (base + minShentsize > table.length) {
                                 break;
                             }
                             int nameOffset = readInt(table, base, littleEndian);
                             int type = readInt(table, base + 4, littleEndian);
-                            long flags = readLong(table, base + 8, littleEndian);
-                            long addr = readLong(table, base + 16, littleEndian);
-                            long offset = readLong(table, base + 24, littleEndian);
-                            long sectionSize = readLong(table, base + 32, littleEndian);
-                            int link = readInt(table, base + 40, littleEndian);
-                            parsed[i] = new Section(i, "", type, flags, addr, offset, sectionSize, link);
+                            long flags = readWord(table, base + 8, is64, littleEndian);
+                            long addr = readWord(table, base + (is64 ? 16 : 12), is64, littleEndian);
+                            long offset = readWord(table, base + (is64 ? 24 : 16), is64, littleEndian);
+                            long sectionSize = readWord(table, base + (is64 ? 32 : 20), is64, littleEndian);
+                            int link = readInt(table, base + (is64 ? 40 : 24), littleEndian);
+                            raw[i] = new Section(i, nameOffset, "", type, flags, addr, offset, sectionSize, link);
                         }
-                        String[] names = new String[shnum];
-                        if (shstrndx > 0 && shstrndx < shnum && parsed[shstrndx] != null) {
-                            Section strtab = parsed[shstrndx];
+                        byte[] shstrtab = null;
+                        if (shstrndx > 0 && shstrndx < shnum && raw[shstrndx] != null) {
+                            Section strtab = raw[shstrndx];
                             if (strtab.size > 0 && strtab.size < 16L * 1024 * 1024) {
-                                byte[] strData = readRange(raf, strtab.offset, (int) strtab.size);
-                                for (int i = 0; i < shnum; i++) {
-                                    Section section = parsed[i];
-                                    if (section == null) {
-                                        continue;
-                                    }
-                                    if (section.nameOff < strData.length) {
-                                        names[i] = readCString(strData, section.nameOff);
-                                    }
-                                }
+                                shstrtab = readRange(raf, strtab.offset, (int) strtab.size);
                             }
                         }
                         for (int i = 0; i < shnum; i++) {
-                            if (parsed[i] == null) {
+                            if (raw[i] == null) {
                                 continue;
                             }
-                            Section section = parsed[i];
-                            elfFile.sections.add(new Section(section.index,
-                                    names[i] == null ? "" : names[i],
-                                    section.type, section.flags, section.addr,
-                                    section.offset, section.size, section.link));
+                            Section section = raw[i];
+                            String name = "";
+                            if (shstrtab != null && section.nameOffset > 0 && section.nameOffset < shstrtab.length) {
+                                name = readCString(shstrtab, section.nameOffset);
+                            }
+                            elf.sections.add(new Section(section.index, section.nameOffset, name,
+                                    section.type, section.flags, section.addr, section.offset,
+                                    section.size, section.link));
                         }
                     }
                 }
 
-                if (elfFile.segments.isEmpty() && elfFile.sections.isEmpty()) {
-                    throw new IOException("ELF has neither program headers nor sections");
+                if (elf.segments.isEmpty() && elf.sections.isEmpty()) {
+                    throw new IOException("ELF has neither program headers nor section headers");
                 }
-                return elfFile;
+                return elf;
             } finally {
                 closeQuietly(raf);
             }
-        }
-
-        List<Section> sectionList() {
-            return sections;
         }
 
         Section section(String name) {
@@ -1077,7 +1093,8 @@ public final class ElfTools implements Closeable {
             if (index < 0 || index >= sections.size()) {
                 return null;
             }
-            return sections.get(index);
+            Section candidate = sections.get(index);
+            return candidate.index == index ? candidate : null;
         }
 
         List<Segment> executableSegments() {
@@ -1137,41 +1154,39 @@ public final class ElfTools implements Closeable {
             return offset;
         }
 
-        /** Constant vaddr-minus-file-offset of the segment containing {@code vaddr}; 0 when unknown. */
+        /** Constant vaddr-minus-file-offset of the segment holding {@code vaddr}; 0 when unknown. */
         long biasFor(long vaddr) {
             long offset = vaddrToOffset(vaddr);
             return offset < 0 ? 0 : vaddr - offset;
         }
     }
 
-    /** One cached {@link ElfFile}. */
+    /** One cached {@link ElfFile}; header snapshots keep no open handles. */
     private static final class CachedElf {
         final ElfFile elf;
 
         CachedElf(ElfFile elf) {
             this.elf = elf;
         }
-
-        void close() {
-            // Header snapshots hold no file handles, nothing to release today.
-        }
     }
 
     /** Wildcard byte pattern parsed from the {@code gen_signatures.py} mask format. */
     private static final class PatternMask {
+        static final int MAX_BYTES = 4096;
+
         final String original;
         final byte[] bytes;
         final boolean[] wildcard;
         final int length;
         final int anchorOffset;
-        private final int[] anchorOffsets;
+        final int anchorLength;
 
         private PatternMask(String original, byte[] bytes, boolean[] wildcard) {
             this.original = original;
             this.bytes = bytes;
             this.wildcard = wildcard;
             this.length = bytes.length;
-            int bestStart = -1;
+            int bestStart = 0;
             int bestLength = 0;
             int runStart = -1;
             for (int i = 0; i <= bytes.length; i++) {
@@ -1189,43 +1204,35 @@ public final class ElfTools implements Closeable {
                     runStart = -1;
                 }
             }
-            if (bestStart < 0) {
-                bestStart = 0;
-                bestLength = 0;
-            }
             this.anchorOffset = bestStart;
-            int[] offsets = new int[bestLength];
-            for (int i = 0; i < bestLength; i++) {
-                offsets[i] = bestStart + i;
-            }
-            this.anchorOffsets = offsets;
+            this.anchorLength = Math.max(1, bestLength);
         }
 
         static PatternMask parse(String hexPattern) throws IOException {
-            if (hexPattern == null) {
+            if (hexPattern == null || hexPattern.trim().isEmpty()) {
                 throw new IOException("pattern is required, e.g. \"7f 45 ?? 4c\"");
             }
             String trimmed = hexPattern.trim();
-            if (trimmed.isEmpty()) {
+            String[] tokens = trimmed.split("[\\s,]+");
+            if (tokens.length == 0) {
                 throw new IOException("pattern is required, e.g. \"7f 45 ?? 4c\"");
             }
-            String[] tokens = trimmed.split("[\\s,]+");
-            if (tokens.length > 4096) {
-                throw new IOException("pattern too long: " + tokens.length + " bytes");
+            if (tokens.length > MAX_BYTES) {
+                throw new IOException("pattern too long: " + tokens.length + " bytes (max " + MAX_BYTES + ")");
             }
             byte[] bytes = new byte[tokens.length];
             boolean[] wildcard = new boolean[tokens.length];
             for (int i = 0; i < tokens.length; i++) {
                 String token = tokens[i];
                 if ("??".equals(token) || "**".equals(token) || ".".equals(token)) {
-                    wildcard[i] = true;
                     bytes[i] = 0;
+                    wildcard[i] = true;
                     continue;
                 }
                 String normalized = token.startsWith("0x") || token.startsWith("0X")
                         ? token.substring(2) : token;
                 if (normalized.length() != 2) {
-                    throw new IOException("bad byte '" + token + "' at index " + i + " (expect two hex digits or ??)");
+                    throw new IOException("bad byte '" + token + "' at index " + i + " (two hex digits or ??)");
                 }
                 try {
                     bytes[i] = (byte) Integer.parseInt(normalized, 16);
@@ -1247,12 +1254,10 @@ public final class ElfTools implements Closeable {
         }
 
         byte[] anchor() {
-            if (anchorOffsets.length == 0) {
-                return new byte[]{bytes[0]};
-            }
-            byte[] out = new byte[anchorOffsets.length];
-            for (int i = 0; i < anchorOffsets.length; i++) {
-                out[i] = bytes[anchorOffsets[i]];
+            byte[] out = new byte[anchorLength];
+            for (int i = 0; i < anchorLength; i++) {
+                int index = anchorOffset + i;
+                out[i] = wildcard[index] ? 0 : bytes[index];
             }
             return out;
         }
@@ -1289,7 +1294,7 @@ public final class ElfTools implements Closeable {
                 try {
                     return new NameFilter(null, Pattern.compile(value.substring(3)));
                 } catch (PatternSyntaxException e) {
-                    return new NameFilter(value.substring(3), null);
+                    return new NameFilter(value.substring(3).toLowerCase(Locale.US), null);
                 }
             }
             return new NameFilter(value.toLowerCase(Locale.US), null);

@@ -21,6 +21,53 @@
 
 ---
 
+## AI / MCP edition (this fork)
+
+This is a **personal fork** of [LeviLauncher-Android](https://github.com/LiteLDev/LeviLauncher-Android)
+(`HakaI963/LeviLauncher-Android`, branch `ai-mcp`). It is not an official LeviMC build, and
+nothing here is endorsed by LeviMC. What this fork adds on top of upstream:
+
+| change | what it does |
+|---|---|
+| **Crash isolation** | Minecraft runs in its own `:game` process. A crash in the game (or in a native mod) no longer kills the launcher: you land back on the home screen with a crash entry you can read. |
+| **MCP server in the launcher** | An authenticated Model Context Protocol endpoint (Streamable HTTP JSON-RPC, `http://127.0.0.1:8780/mcp`) so an AI agent can drive the whole loop: launch/stop/restart the game, read logcat and crash logs, screenshot the launcher and the game, tap/swipe/type in both, manage files, mods (including `.levipack`), worlds, packs and settings, resolve ELF symbols, offsets and signature matches in `libminecraftpe.so`, and control the virtual display. |
+| **Virtual display** | Minecraft can run on a display hosted by the launcher: fullscreen (normal), a small window inside the launcher, or a floating window over other apps, with the launcher staying alive in the background. No root required. |
+
+Two new settings:
+
+- **Settings -> Basic -> Mcp connect** (directly under the logcat overlay switch): turns the
+  MCP server on or off. Its details screen shows the endpoint URL, the bearer token, the port,
+  a LAN toggle and a live request log.
+- **Settings -> Advanced**: the virtual display mode (fullscreen / small window / floating /
+  off) and the related background behaviour.
+
+Building without the private Discord SDK: upstream CI downloads a Discord Social SDK AAR from
+a private repository. This fork builds without it:
+
+```bash
+./gradlew :app:assembleDebug -Plevi.noDiscord=true
+```
+
+That drops `org/levimc/launcher/core/discord/**` and compiles a no-op stub instead, so no
+secret is needed. The fork's CI does exactly this in
+[.github/workflows/fork-build.yml](.github/workflows/fork-build.yml).
+
+Documentation:
+
+| guide | contents |
+|---|---|
+| [docs/AI_AGENT.md](docs/AI_AGENT.md) | MCP protocol and transport, client configuration, tool reference, the native-mod development loop with a worked example, safety rules, troubleshooting |
+| [docs/VIRTUAL_DISPLAY.md](docs/VIRTUAL_DISPLAY.md) | the three display modes, background behaviour, root vs no root, battery and performance notes |
+
+Licensing: the code written for this fork (MCP server, crash isolation, docs, CI) is
+**Apache-2.0**, same as upstream. The virtual-display subtree under
+`third_party/android-virtual-screen/` is ported from
+[android-virtual-screen](https://github.com/lejw0925/android-virtual-screen) and stays under
+**PolyForm Noncommercial 1.0.0**: personal, non-commercial use only. Do not ship builds that
+include it commercially.
+
+---
+
 ## Introduction
 
 This repository is the **Android version** of LeviLauncher; the **Windows version** is developed in [LiteLDev/LeviLauncher](https://github.com/LiteLDev/LeviLauncher). Both share one guide at [levimc.org/LeviLauncher](https://levimc.org/LeviLauncher/) (Windows / Android tabs); native mod development is documented in the [LeviLamina docs](https://levimc.org/LeviLamina/developer_guides/android/). There is no iOS version, and none is planned.

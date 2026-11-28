@@ -392,6 +392,12 @@ public class MainActivity extends BaseActivity {
         if (binding != null && versionManager != null) {
             setLaunchEnabled(true);
         }
+        // The home screen is the host for the virtual-display window when the game is not in
+        // fullscreen mode; the manager needs a real activity to build its window in.
+        try {
+            org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(this).attachHost(this);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override

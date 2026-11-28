@@ -217,7 +217,26 @@ public class MinecraftLauncher {
         launchIntent.removeExtra("LAUNCH_WITH_URI");
 
         LauncherBackgroundController.suspendForMinecraft();
-        activity.startActivity(launchIntent);
+
+        // Virtual display: when the user picked "small window" or "floating", the game is hosted
+        // on a secondary display owned by the launcher instead of taking over the phone screen.
+        // prepareGameDisplay() returns 0 for the normal fullscreen mode (or when hosting is not
+        // possible), in which case the intent is started exactly like before.
+        int hostDisplayId = 0;
+        try {
+            hostDisplayId = org.levimc.launcher.core.vdisplay.VirtualDisplayManager
+                    .get(context).prepareGameDisplay();
+        } catch (Throwable error) {
+            Log.w(TAG, "Virtual display unavailable, launching fullscreen", error);
+        }
+        trace.mark("Virtual display host display id=" + hostDisplayId);
+        if (hostDisplayId > 0) {
+            android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+            options.setLaunchDisplayId(hostDisplayId);
+            activity.startActivity(launchIntent, options.toBundle());
+        } else {
+            activity.startActivity(launchIntent);
+        }
         activity.overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
         trace.mark("MinecraftLoadingActivity startActivity called");
     }

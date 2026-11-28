@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mcp_settings_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:overScrollMode="ifContentScrolls"
+    android:scrollbars="none"
+    tools:ignore="HardcodedText">
+
+    <LinearLayout
+        android:id="@+id/mcp_settings_root"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="20dp">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/mcp_header"
+            style="@style/Widget.Levi.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/divider">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:text="MCP server"
+                    android:textAppearance="@style/TextAppearance.Levi.PageTitle"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Streamable HTTP JSON-RPC endpoint for AI agents. It stays on this device unless LAN access is enabled, and every request needs the bearer token below."
+                    android:textAppearance="@style/TextAppearance.Levi.AboutCaption"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/mcp_status_card"
+            style="@style/settings_Card"
+            android:layout_marginTop="10dp"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/divider">
+
+            <LinearLayout style="@style/settings_CardBody">
+
+                <LinearLayout style="@style/settings_Row">
+
+                    <LinearLayout style="@style/settings_RowText">
+
+                        <TextView
+                            style="@style/settings_RowTitle"
+                            android:text="Status" />
+
+                        <TextView
+                            android:id="@+id/tv_mcp_status"
+                            style="@style/settings_RowDesc"
+                            android:text="Stopped" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_mcp_tool_count"
+                        style="@style/settings_RowDesc"
+                        android:text="0 tools" />
+                </LinearLayout>
+
+                <View style="@style/settings_Divider" />
+
+                <LinearLayout
+                    style="@style/settings_Row"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_RowTitle"
+                        android:text="Endpoint" />
+
+                    <TextView
+                        android:id="@+id/tv_mcp_endpoint"
+                        style="@style/settings_RowDesc"
+                        android:text="http://127.0.0.1:8780/mcp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_mcp_copy_endpoint"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="0dp"
+                            android:text="Copy URL" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_mcp_copy_token"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:minWidth="0dp"
+                            android:text="Copy token" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View style="@style/settings_Divider" />
+
+                <LinearLayout
+                    style="@style/settings_Row"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_RowTitle"
+                        android:text="Bearer token" />
+
+                    <TextView
+                        android:id="@+id/tv_mcp_token"
+                        style="@style/settings_RowDesc"
+                        android:text="…" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_mcp_rotate_token"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:minWidth="0dp"
+                        android:text="Rotate token" />
+                </LinearLayout>
+
+                <View style="@style/settings_Divider" />
+
+                <LinearLayout style="@style/settings_Row">
+
+                    <LinearLayout style="@style/settings_RowText">
+
+                        <TextView
+                            style="@style/settings_RowTitle"
+                            android:text="Port" />
+
+                        <TextView
+                            style="@style/settings_RowDesc"
+                            android:text="Changing the port restarts the listener." />
+                    </LinearLayout>
+
+                    <EditText
+                        android:id="@+id/et_mcp_port"
+                        android:layout_width="86dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:maxLength="5"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_mcp_apply_port"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:text="Apply port" />
+                </LinearLayout>
+
+                <View style="@style/settings_Divider" />
+
+                <LinearLayout style="@style/settings_Row">
+
+                    <LinearLayout style="@style/settings_RowText">
+
+                        <TextView
+                            style="@style/settings_RowTitle"
+                            android:text="Allow LAN access" />
+
+                        <TextView
+                            style="@style/settings_RowDesc"
+                            android:text="Binds to all interfaces instead of loopback only. The bearer token is still required." />
+                    </LinearLayout>
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switch_mcp_lan"
+                        style="@style/settings_Switch" />
+                </LinearLayout>
+
+                <View style="@style/settings_Divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="10dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_mcp_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:text="Start server" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/mcp_requests_card"
+            style="@style/settings_Card"
+            android:layout_marginTop="10dp"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/divider">
+
+            <LinearLayout style="@style/settings_CardBody">
+
+                <LinearLayout style="@style/settings_Row">
+
+                    <LinearLayout style="@style/settings_RowText">
+
+                        <TextView
+                            style="@style/settings_RowTitle"
+                            android:text="Recent requests" />
+
+                        <TextView
+                            style="@style/settings_RowDesc"
+                            android:text="The newest MCP requests, refreshed live." />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_mcp_request_log"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="12dp"
+                    android:text="No requests yet."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/mcp_tools_card"
+            style="@style/settings_Card"
+            android:layout_marginTop="10dp"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/divider">
+
+            <LinearLayout style="@style/settings_CardBody">
+
+                <LinearLayout style="@style/settings_Row">
+
+                    <LinearLayout style="@style/settings_RowText">
+
+                        <TextView
+                            style="@style/settings_RowTitle"
+                            android:text="Tools" />
+
+                        <TextView
+                            style="@style/settings_RowDesc"
+                            android:text="What an agent can call on this device." />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_mcp_tools"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingBottom="10dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</ScrollView>

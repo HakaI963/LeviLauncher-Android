@@ -255,6 +255,31 @@ final class VDisplayEngine {
         if (current != null) current.setViewerVisible(visible);
     }
 
+    // ------------------------------------------------------------------ input
+
+    /**
+     * Input injection for the privileged backend, which owns the display and must receive the
+     * events itself. The app-created path returns false: the caller forwards the gesture through
+     * the in-game bridge instead.
+     */
+    boolean injectTap(float x, float y) {
+        Backend current = backend;
+        if (!(current instanceof VDisplayRootBackend)) return false;
+        return ((VDisplayRootBackend) current).tap(x, y);
+    }
+
+    boolean injectLongPress(float x, float y, int durationMs) {
+        Backend current = backend;
+        if (!(current instanceof VDisplayRootBackend)) return false;
+        return ((VDisplayRootBackend) current).longPress(x, y, durationMs);
+    }
+
+    boolean injectSwipe(java.util.List<VDisplayGameBridge.Point> path, int durationMs) {
+        Backend current = backend;
+        if (!(current instanceof VDisplayRootBackend)) return false;
+        return ((VDisplayRootBackend) current).swipe(path, durationMs);
+    }
+
     // ------------------------------------------------------------------ internal
 
     private void onFrame(Bitmap frame) {

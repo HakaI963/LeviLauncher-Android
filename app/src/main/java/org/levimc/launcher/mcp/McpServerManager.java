@@ -416,7 +416,7 @@ public final class McpServerManager {
     }
 
     /** Build/version block used by {@code app_status}. */
-    static JSONObject deviceSummary() {
+    public static JSONObject deviceSummary() {
         JSONObject json = new JSONObject();
         try {
             json.put("sdk", Build.VERSION.SDK_INT);
