@@ -82,8 +82,9 @@ jobs:
       - name: Accept licenses and install SDK packages
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+          # "yes" exits with SIGPIPE under pipefail; tolerate that and keep going.
+          (yes || true) | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
 
       - name: Setup Android NDK r28c
         uses: nttld/setup-ndk@v1

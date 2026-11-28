@@ -9,19 +9,25 @@ import android.view.Surface;
 /**
  * Engine core of the virtual display.
  *
- * <p>Ported from {@code PrivilegedDisplayEngine} + {@code VirtualScreenBackend}: it owns the
- * display lifetime, the frame source, rotation, the wake policy and the idle release, and picks
- * the backend that can actually run on this ROM.
- *
- * <p>Backend selection mirrors the reference project: the root helper process is preferred and
- * the in-process {@code DisplayManager} display is the automatic fallback when root is missing or
- * the ROM refuses a privileged display.
+ * <p>Backend order follows LeviLauncher's needs, not the reference project's: the display created
+ * in-process on a SurfaceView we own is the primary path (the hosted game is our own activity, so
+ * it needs no privileges at all), and the privileged helper process ported from
+ * {@code PrivilegedDisplayEngine} is the optional secondary path used when no Surface is available
+ * yet or when the in-process display is refused by the ROM.
  */
 final class VDisplayEngine {
 
     private static final String TAG = "VDisplayEngine";
 
-    /** Result of one engine operation that has no other return value. */
+    interface FrameSink {
+        void onFrame(Bitmap frame);
+    }
+
+    interface ErrorSink {
+        void onError(String code);
+    }
+
+    /** One display backend: app-created Surface output, or the privileged helper process. */
     interface Backend {
         boolean start(int width, int height, int density);
 
@@ -35,7 +41,7 @@ final class VDisplayEngine {
 
         int height();
 
-        /** "root" for the privileged helper, "local" for the in-process fallback. */
+        /** "local" for the app-created display, "root" for the privileged helper. */
         String mirrorKind();
 
         boolean resize(int width, int height);
@@ -43,6 +49,10 @@ final class VDisplayEngine {
         Bitmap capture(int timeoutMillis);
 
         String lastError();
+
+        default void setViewerVisible(boolean visible) {
+            // Backends without a frame pump have nothing to throttle.
+        }
     }
 
     interface Callback {
@@ -60,10 +70,9 @@ final class VDisplayEngine {
     private Backend backend;
     private volatile boolean privileged;
     private volatile String lastError;
-    private volatile int displayId;
     private volatile int width;
     private volatile int height;
-    /** Surface supplied by the visible window, used by the in-process fallback. */
+    /** Surface supplied by the visible window; output of the app-created display. */
     private volatile Surface windowSurface;
 
     VDisplayEngine(Context context, Callback callback) {
@@ -71,67 +80,90 @@ final class VDisplayEngine {
         this.callback = callback;
     }
 
-    synchronized void start(int requestedWidth, int requestedHeight, int density) {
-        if (isRunning()) return;
+    /**
+     * Creates the app-created display on {@code surface} (primary path) and returns its id,
+     * or 0 when it could not be created.
+     */
+    synchronized int prepare(int requestedWidth, int requestedHeight, int density, Surface surface) {
+        if (surface != null && surface.isValid()) windowSurface = surface;
+        if (isRunning()) return getDisplayId();
         lastError = null;
-        width = requestedWidth;
-        height = requestedHeight;
-
-        if (RootShell.rootLikely()) {
-            VDisplayRootBackend root = new VDisplayRootBackend(context, frames, this::onFrame,
-                    this::onHelperGone, this::onHelperError);
-            try {
-                if (root.start(requestedWidth, requestedHeight, density)) {
-                    backend = root;
-                    privileged = true;
-                    displayId = root.displayId();
-                    width = root.width();
-                    height = root.height();
-                    notifyState();
-                    return;
-                }
-                lastError = root.lastError();
-                root.stop();
-            } catch (Throwable failure) {
-                lastError = VirtualDisplayManager.code(failure);
-                Log.w(TAG, "privileged backend failed, falling back", failure);
-                try {
-                    root.stop();
-                } catch (Throwable ignored) {
-                    // Already dead.
-                }
-            }
-        } else {
-            lastError = "ROOT_UNAVAILABLE";
-        }
-
         VDisplayLocalBackend local = new VDisplayLocalBackend(context, frames, this::onFrame,
-                this::onHelperGone, this::onHelperError, windowSurface);
+                this::onSurfaceLost, this::onError, windowSurface);
         try {
             if (local.start(requestedWidth, requestedHeight, density)) {
                 backend = local;
                 privileged = false;
-                displayId = local.displayId();
                 width = local.width();
                 height = local.height();
                 notifyState();
-                return;
+                return local.displayId();
             }
-            lastError = local.lastError() != null ? local.lastError() : lastError;
+            lastError = local.lastError() != null ? local.lastError() : "DISPLAY_CREATE_FAILED";
             local.stop();
         } catch (Throwable failure) {
             lastError = VirtualDisplayManager.code(failure);
-            Log.w(TAG, "local backend failed", failure);
+            Log.w(TAG, "app-created display failed", failure);
+            try {
+                local.stop();
+            } catch (Throwable ignored) {
+                // Already released.
+            }
         }
-        displayId = 0;
         notifyState();
-        callback.onEngineError(lastError != null ? lastError : "DISPLAY_CREATE_FAILED");
+        callback.onEngineError(lastError);
+        return 0;
+    }
+
+    /** Secondary path: a display owned by the root helper process. */
+    synchronized boolean startPrivileged(int requestedWidth, int requestedHeight, int density) {
+        if (isRunning()) return true;
+        lastError = null;
+        if (!RootShell.rootLikely() || !RootShell.probeRoot()) {
+            lastError = "ROOT_UNAVAILABLE";
+            return false;
+        }
+        VDisplayRootBackend root = new VDisplayRootBackend(context, frames, this::onFrame,
+                this::onSurfaceLost, this::onError);
+        try {
+            if (root.start(requestedWidth, requestedHeight, density)) {
+                backend = root;
+                privileged = true;
+                width = root.width();
+                height = root.height();
+                notifyState();
+                return true;
+            }
+            lastError = root.lastError() != null ? root.lastError() : "DISPLAY_CREATE_FAILED";
+            root.stop();
+        } catch (Throwable failure) {
+            lastError = VirtualDisplayManager.code(failure);
+            Log.w(TAG, "privileged display failed", failure);
+            try {
+                root.stop();
+            } catch (Throwable ignored) {
+                // Already released.
+            }
+        }
+        notifyState();
+        callback.onEngineError(lastError);
+        return false;
+    }
+
+    /** Auto start used by {@link VirtualDisplayManager#setMode}: window surface first, then root. */
+    synchronized boolean start(int requestedWidth, int requestedHeight, int density) {
+        if (isRunning()) return true;
+        Surface surface = windowSurface;
+        if (surface != null && surface.isValid()
+                && prepare(requestedWidth, requestedHeight, density, surface) > 0) {
+            return true;
+        }
+        return startPrivileged(requestedWidth, requestedHeight, density);
     }
 
     synchronized void stop() {
         Backend current = backend;
         backend = null;
-        displayId = 0;
         privileged = false;
         frames.clear();
         if (current != null) {
@@ -150,7 +182,8 @@ final class VDisplayEngine {
     }
 
     boolean isPrivileged() {
-        return privileged;
+        Backend current = backend;
+        return current != null && privileged;
     }
 
     String getMirrorKind() {
@@ -186,7 +219,6 @@ final class VDisplayEngine {
         if (accepted) {
             width = newWidth;
             height = newHeight;
-            frames.clear();
             notifyState();
         }
         return accepted;
@@ -205,13 +237,22 @@ final class VDisplayEngine {
         return frames.copy();
     }
 
-    /** Supplies the SurfaceView surface used by the in-process fallback before it starts. */
-    void setWindowSurface(Surface surface) {
+    /** Registers the SurfaceView surface that will host the app-created display. */
+    synchronized void attachSurface(Surface surface) {
         windowSurface = surface;
+        Backend current = backend;
+        if (current instanceof VDisplayLocalBackend && surface != null && surface.isValid()) {
+            ((VDisplayLocalBackend) current).setSurface(surface);
+        }
     }
 
     Surface getWindowSurface() {
         return windowSurface;
+    }
+
+    void setViewerVisible(boolean visible) {
+        Backend current = backend;
+        if (current != null) current.setViewerVisible(visible);
     }
 
     // ------------------------------------------------------------------ internal
@@ -221,16 +262,12 @@ final class VDisplayEngine {
         callback.onEngineFrame(frame);
     }
 
-    private void onHelperGone() {
+    private void onSurfaceLost() {
         Backend current = backend;
-        if (current == null) return;
-        if (!current.isRunning()) {
-            displayId = 0;
-            notifyState();
-        }
+        if (current != null && !current.isRunning()) notifyState();
     }
 
-    private void onHelperError(String code) {
+    private void onError(String code) {
         lastError = code;
         callback.onEngineError(code);
     }
