@@ -141,7 +141,7 @@ public final class Instances {
     }
 
     /** Launcher version name, falling back to a placeholder. */
-    static String versionName(Context context) {
+    public static String versionName(Context context) {
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
             return info.versionName == null ? "unknown" : info.versionName;

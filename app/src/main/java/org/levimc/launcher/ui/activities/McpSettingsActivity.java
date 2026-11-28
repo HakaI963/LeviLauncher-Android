@@ -204,8 +204,8 @@ public class McpSettingsActivity extends BaseActivity implements McpServerManage
         for (McpTool tool : tools) {
             TextView name = new TextView(this);
             name.setText(tool.name());
-            name.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
             name.setTextSize(13f);
+            name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
             name.setTextColor(UiKit.color(this, R.color.text_primary));
             toolsContainer.addView(name, rowParams(10f));
 
@@ -236,11 +236,5 @@ public class McpSettingsActivity extends BaseActivity implements McpServerManage
 
     private void toast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
-    }
-
-    /** Hides the row when the launcher has no MCP server support compiled in. */
-    private void setVisible(int id, boolean visible) {
-        View view = findViewById(id);
-        if (view != null) view.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 }

@@ -285,7 +285,10 @@ public final class ElfTools {
                             break;
                         }
                         int candidate = found - mask.anchorOffset;
-                        if (candidate >= carry && candidate <= lastStart && mask.matches(chunk, candidate)) {
+                        // Every start whose whole pattern fits the window is accepted: the
+                        // overlap is mask.length-1 bytes, so a position already reported in the
+                        // previous window cannot re-appear here.
+                        if (candidate >= 0 && candidate <= lastStart && mask.matches(chunk, candidate)) {
                             long fileOffset = segment.offset + chunkStart + candidate;
                             JSONObject hit = new JSONObject();
                             hit.put("fileOffset", fileOffset);
@@ -667,9 +670,6 @@ public final class ElfTools {
     }
 
     private static int indexOf(byte[] haystack, int from, int limit, byte[] needle) {
-        if (needle.length == 0) {
-            return -1;
-        }
         int last = limit - needle.length;
         outer:
         for (int i = Math.max(0, from); i <= last; i++) {
@@ -1205,7 +1205,7 @@ public final class ElfTools {
                 }
             }
             this.anchorOffset = bestStart;
-            this.anchorLength = Math.max(1, bestLength);
+            this.anchorLength = bestLength;
         }
 
         static PatternMask parse(String hexPattern) throws IOException {
@@ -1253,7 +1253,15 @@ public final class ElfTools {
             return count;
         }
 
+        /**
+         * Returns the longest run of fully specified bytes, the needle used to jump between
+         * candidates. An empty array means the pattern is all wildcards and every position has to
+         * be tried.
+         */
         byte[] anchor() {
+            if (anchorLength <= 0) {
+                return new byte[0];
+            }
             byte[] out = new byte[anchorLength];
             for (int i = 0; i < anchorLength; i++) {
                 int index = anchorOffset + i;

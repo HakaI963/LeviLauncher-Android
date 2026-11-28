@@ -52,7 +52,7 @@ public final class LogTools {
     private static String runCommand(List<String> command, long timeoutMs) throws IOException {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
-        final Process process = builder.start();
+        final java.lang.Process process = builder.start();
         StringBuilder output = new StringBuilder();
         Thread reader = new Thread(() -> {
             try (BufferedReader bufferedReader = new BufferedReader(

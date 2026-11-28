@@ -455,7 +455,7 @@ final class VDisplayWindow {
             if (!attached) {
                 attached = true;
                 manager.addListener(this);
-                manager.attachHost(activity);
+                if (activity != null) manager.attachHost(activity);
                 manager.engine().setViewerVisible(true);
             }
             refresh();
@@ -500,8 +500,10 @@ final class VDisplayWindow {
         private void refresh() {
             VDisplayEngine engine = manager.engine();
             mirrorView.setDisplaySize(engine.getWidth(), engine.getHeight());
-            boolean privileged = engine.isPrivileged();
-            mirrorView.setVisibility(privileged ? VISIBLE : GONE);
+            // The mirror view always stays on top: it draws mirrored frames for the privileged
+            // backend and forwards touches to the game in the app-created backend.
+            mirrorView.setVisibility(VISIBLE);
+            if (!engine.isPrivileged()) mirrorView.setFrame(null);
             if (titleView != null) {
                 titleView.setText(engine.isRunning()
                         ? getContext().getString(R.string.vdisplay_window_title_running, engine.getWidth(), engine.getHeight())

@@ -274,9 +274,15 @@ def namespace_from_gradle() -> str:
         path = APP / name
         if not path.is_file():
             continue
-        match = re.search(r"namespace\s*[= (]\s*['\"]([^'\"]+)['\"]", read_text(path))
+        match = re.search(
+            r"namespace\s*(?:=\s*)?['\"]([^'\"]+)['\"]", read_text(path)
+        )
         if match:
             return match.group(1)
+    note(
+        "could not read the Gradle namespace from app/build.gradle; "
+        "falling back to %s for manifest component names." % DEFAULT_NAMESPACE
+    )
     return DEFAULT_NAMESPACE
 
 

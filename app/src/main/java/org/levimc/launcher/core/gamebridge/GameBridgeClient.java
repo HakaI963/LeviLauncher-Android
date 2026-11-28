@@ -111,10 +111,14 @@ public final class GameBridgeClient implements GameBridge {
     /**
      * Returns the launcher process singleton, binding to the game on first use.
      *
+     * <p>The declared return type is the concrete client if you need
+     * {@link #addListener(GameBridgeListener)}; assigning it to a {@link GameBridge} works because
+     * the client implements that interface.
+     *
      * @param context any context of the launcher process; the application context is kept
      * @return the singleton bridge, never {@code null}
      */
-    public static GameBridge get(Context context) {
+    public static GameBridgeClient get(Context context) {
         return client(context);
     }
 

@@ -61,12 +61,12 @@ class McpHttpHost(
 
     private fun Application.mcpModule() {
         routing {
-            post(McpServer.PATH_MCP) { respondWithMcp() }
-            get(McpServer.PATH_MCP) { respondWithMcp() }
-            delete(McpServer.PATH_MCP) { respondWithMcp() }
-            get(McpServer.PATH_HEALTH) { respondWithMcp() }
-            get("/") { respondWithMcp() }
-            get("/index.html") { respondWithMcp() }
+            post(McpServer.PATH_MCP) { call.respondWithMcp() }
+            get(McpServer.PATH_MCP) { call.respondWithMcp() }
+            delete(McpServer.PATH_MCP) { call.respondWithMcp() }
+            get(McpServer.PATH_HEALTH) { call.respondWithMcp() }
+            get("/") { call.respondWithMcp() }
+            get("/index.html") { call.respondWithMcp() }
         }
     }
 

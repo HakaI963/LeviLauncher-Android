@@ -51,7 +51,9 @@ final class VDisplayMirrorView extends View {
     VDisplayMirrorView(Context context) {
         super(context);
         density = getResources().getDisplayMetrics().density;
-        setBackgroundColor(Color.BLACK);
+        // Transparent, not black: in the app-created path the SurfaceView below shows the game and
+        // this view only exists to catch touches and forward them into the game process.
+        setBackgroundColor(Color.TRANSPARENT);
         setFocusable(false);
     }
 
@@ -75,7 +77,6 @@ final class VDisplayMirrorView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        canvas.drawColor(Color.BLACK);
         RectF viewport = fit(getWidth(), getHeight());
         Bitmap current = frame;
         if (current == null || current.isRecycled() || viewport == null) return;
@@ -109,7 +110,7 @@ final class VDisplayMirrorView extends View {
                 downX = event.getX();
                 downY = event.getY();
                 addPoint(sink, viewport, scale, event.getX(), event.getY());
-                getParent().requestDisallowInterceptTouchEvent(true);
+                disallowIntercept(true);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 addPoint(sink, viewport, scale, event.getX(), event.getY());
@@ -120,17 +121,22 @@ final class VDisplayMirrorView extends View {
                 float travel = (float) Math.hypot(event.getX() - downX, event.getY() - downY);
                 dispatchGesture(sink, travel, duration);
                 points.clear();
-                getParent().requestDisallowInterceptTouchEvent(false);
+                disallowIntercept(false);
                 performClick();
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
                 points.clear();
-                getParent().requestDisallowInterceptTouchEvent(false);
+                disallowIntercept(false);
                 return true;
             default:
                 return super.onTouchEvent(event);
         }
+    }
+
+    private void disallowIntercept(boolean disallow) {
+        android.view.ViewParent parent = getParent();
+        if (parent != null) parent.requestDisallowInterceptTouchEvent(disallow);
     }
 
     private void dispatchGesture(InputSink sink, float travel, int duration) {

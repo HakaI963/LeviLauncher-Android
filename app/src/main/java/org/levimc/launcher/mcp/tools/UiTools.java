@@ -420,7 +420,12 @@ public final class UiTools {
             ActivityTracker.UiCall<Boolean> call = ActivityTracker.runOnMain(() -> {
                 Activity activity = requireActivity();
                 if (keyCode == KeyEvent.KEYCODE_BACK) {
-                    activity.getOnBackPressedDispatcher().onBackPressed();
+                    if (activity instanceof androidx.activity.OnBackPressedDispatcherOwner) {
+                        ((androidx.activity.OnBackPressedDispatcherOwner) activity)
+                                .getOnBackPressedDispatcher().onBackPressed();
+                    } else {
+                        activity.onBackPressed();
+                    }
                     return Boolean.TRUE;
                 }
                 View decor = activity.getWindow().getDecorView();

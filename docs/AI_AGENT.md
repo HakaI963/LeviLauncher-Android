@@ -33,13 +33,13 @@ from `inputSchema`.
 | protocol revisions | `2025-06-18` (default) and `2025-03-26` |
 | session | returned as the `Mcp-Session-Id` response header after `initialize`; send it back on later calls; 30 min idle timeout, at most 16 sessions |
 | responses | `application/json` by default; if `Accept` asks for `text/event-stream` and not `application/json`, the same single message is sent as one SSE event |
-| also served | `GET /health` (JSON status, needs the bearer token when LAN is on), `GET /` browser landing page, `DELETE /mcp` closes nothing but returns `204` |
+| also served | `GET /health` (JSON status; peer-restricted like the endpoint, no token needed when the peer is allowed), `GET /` browser landing page, `DELETE /mcp` returns `204` |
 | network | binds loopback only; the LAN switch widens the listener and the peer check |
 
 Every tool returns a JSON object. Success has `"ok": true`; failure is
 `{"ok": false, "error": "..."}`. In MCP framing that object appears as a string inside
-`result.content[0].text`, and `result.isError` mirrors `ok`. Two tools are read-only in the
-catalogue and advertise `annotations.readOnlyHint`.
+`result.content[0].text`, and `result.isError` mirrors `ok`. Read-only tools advertise
+`annotations.readOnlyHint: true`; it is a hint for planning, not a permission system.
 
 ## Connect
 
@@ -102,9 +102,7 @@ passes (optional arguments are marked `?`).
 |---|---|---|---|
 | `launch_game` | `instance_id?`, `mods_enabled?` | ok, launched instance | returns when the launch is accepted, not when the world loads |
 | `stop_game` | - | ok | asks the game to finish; the launcher survives |
-| `restart_game` | `instance_id?`, `mods_enabled?` | ok | stop then launch; use after deploying a `.so` |
-| `game_pid` | - | pid of `:game` | |
-| `game_surface_size` | - | `[width, height]` of the game surface | coordinate space for `game_tap` |
+| `restart_game` | `instance_id?`, `mods_enabled?` | ok | stop then launch; needed after deploying a `.so` |
 
 ### Files
 
@@ -201,8 +199,11 @@ a game activity is alive in `:game`; otherwise calls return `{"ok": false}` imme
 ### ELF and reverse engineering
 
 Run against `libminecraftpe.so` of the selected instance (`instance_id`) or an explicit
-`lib_path`. Addresses are virtual addresses of the file as mapped, i.e. the same numbers
-`readelf` prints - not process runtime addresses.
+`lib_path`. Parsing happens in the `:game` process through the bridge, so these tools answer
+only while the game process is alive (`game_bridge_unavailable` otherwise). The tool result
+is `{ok, tool, lib_path, result: {...}}`, where `result` is the parser's own object.
+Addresses are virtual addresses of the file as mapped, i.e. the same numbers `readelf` prints
+- not process runtime addresses.
 
 | tool | args | returns | notes |
 |---|---|---|---|
@@ -259,32 +260,32 @@ no PNGs, no UI JSON, no APK edits. The launcher unpacks it into both mod locatio
    whether the game and the bridge are up, and the `device.sdk` value (the virtual display
    needs Android 10+). Root only matters for the virtual-display fallback, never for mod
    loading.
-2. **Resolve the hook target without a probe build.** For the instance's
-   `libminecraftpe.so`: `elf_segments` to see the executable range, `elf_symbols` to find a
-   candidate symbol (or `elf_strings` to find a string the function references),
-   `elf_symbol_offset` to turn the symbol into vaddr/offset/size, and
-   `elf_scan_signature` to turn a prologue into a wildcard pattern that matches exactly once.
-   The template's `gen_signatures.py` does the same offline; here you can do it on the phone
-   before compiling anything.
-3. **Deploy.** Either `deploy_mod_so` for a rebuilt library, or `install_levipack` for a
+2. **Get the game process up.** The `elf_*` tools parse `libminecraftpe.so` inside the `:game`
+   process through the bridge, so they answer only while that process is alive:
+   `launch_game` (or use a game that is already running). Without it they fail with
+   `game_bridge_unavailable`.
+3. **Resolve the hook target without a probe build.** With the game up: `elf_segments` to see
+   the executable range, `elf_symbols` to find a candidate symbol (or `elf_strings` to find a
+   string the function references), `elf_symbol_offset` to turn the symbol into
+   vaddr/file offset/size, and `elf_scan_signature` to check that a wildcard prologue matches
+   exactly once. The template's `gen_signatures.py` does the same offline; here you can do it
+   on the phone before compiling anything.
+4. **Deploy.** Either `deploy_mod_so` for a rebuilt library, or `install_levipack` for a
    fresh `.levipack`. Check `stat_path` on the archive and on the installed folder
    (`@mods:<id>/<mod>` and `@minecraft/<version>/mods/<mod>`) to confirm both copies have the
    size you expect; the launcher's mod manager reads the same manifest the template ships.
-4. **Launch.** `launch_game` with the instance id. The call returns when the launch is
-   accepted; the `:game` process then reports `STARTED`, and a crash reports `CRASHED`
-   instead of taking the launcher down with it.
-5. **Observe.** `logcat_tail` for the launcher side, `read_gamelog` for the game process,
-   `game_screenshot` for what the player would see, and `read_mod_diag` for the mod's own
-   breadcrumbs (only in builds compiled with `-DMOD_DEBUG_DIAG`). `game_status` tells you
-   whether the process is still alive between checks.
-6. **Drive the game.** `game_surface_size` once, then `game_tap` / `game_swipe` /
+5. **Restart into the new code.** `restart_game` (or `stop_game` then `launch_game`). The mod
+   is loaded by the game process at startup, so a running game does not pick it up.
+6. **Observe.** `logcat_tail` for the launcher side, `read_gamelog`/`game_log_tail` for the
+   game process, `game_screenshot` for what the player would see, and `read_mod_diag` for the
+   mod's own breadcrumbs (only in builds compiled with `-DMOD_DEBUG_DIAG`). `game_status`
+   tells you whether the process is still alive between checks.
+7. **Drive the game.** `game_surface_size` once, then `game_tap` / `game_swipe` /
    `game_key` / `game_text`. Coordinates are surface pixels, so re-read the size after a
    resolution or display-mode change.
-7. **Iterate.** `stop_game` or `restart_game` after each deploy; a restart is cheaper than
-   relaunching the launcher.
 8. **Read the crash if it died.** `list_crash_logs` for the newest entry, `read_crash_log`
    for the text. A native crash appears as a game crash, and the launcher stays usable, so
-   you can read the log and redeploy without touching the phone.
+   you can read the log and redeploy without touching the phone, then go back to step 3.
 
 ### Worked example
 
@@ -306,23 +307,24 @@ no PNGs, no UI JSON, no APK edits. The launcher unpacks it into both mod locatio
 Mcp-Session-Id: 3f1c1a62-...
 ```
 
-Resolve a hook target. Request:
+Make sure the game process is up, then check a signature:
 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
   "name":"elf_scan_signature",
   "arguments":{"pattern":"fd 7b bf a1 ?? ?? ?? ?? ?? ?? ?? ??",
-               "maxHits":8}}}
+               "max_hits":8}}}
 ```
 
-Response (trimmed; the payload is a JSON string inside `content[0].text`):
+Response (trimmed; the tool payload is a JSON string inside `content[0].text`, and the ELF
+parser's own object is nested under `result`):
 
 ```json
 {"jsonrpc":"2.0","id":2,"result":{"isError":false,"content":[{"type":"text",
-  "text":"{\"ok\":true,\"matches\":1,\"hits\":[{\"vaddr\":\"0x989f0b8\",\"segment\":\".text\"}]}"}]}}
+  "text":"{\"ok\":true,\"tool\":\"elf_scan_signature\",\"lib_path\":\".../libminecraftpe.so\",\"result\":{\"ok\":true,\"patternBytes\":12,\"wildcards\":8,\"hitCount\":1,\"hits\":[{\"vaddrHex\":\"0x989f0b8\",\"fileOffsetHex\":\"0x989f0b8\"}],\"truncated\":false}}"}]}}
 ```
 
-Deploy and launch:
+Deploy, restart, observe:
 
 ```json
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{
@@ -332,14 +334,12 @@ Deploy and launch:
 
 ```json
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{
-  "name":"launch_game","arguments":{"instance_id":"1.26.66.1"}}}
+  "name":"restart_game","arguments":{"instance_id":"1.26.66.1"}}}
 ```
-
-Observe:
 
 ```json
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{
-  "name":"read_gamelog","arguments":{"lines":200}}}
+  "name":"game_log_tail","arguments":{"max_lines":200}}}
 ```
 
 Crash triage: `list_crash_logs` then `read_crash_log` with the newest `name`. Typical
@@ -400,8 +400,10 @@ coordinate space, not the tool - re-read `game_surface_size` after a resize.
 | `401 unauthorized` | token wrong, or rotated after the client started | copy the token again from the details screen; restart the client |
 | `403 forbidden` | peer is not loopback and LAN is off | enable LAN, or connect over `adb forward` |
 | `-32600 unknown or expired session` | session id not sent back, or 30 min idle | re-run `initialize` and keep the `Mcp-Session-Id` header |
-| `isError: true` with `GAME_NOT_RUNNING`-style message | game not launched, or the `:game` process died | `game_status`, then `list_crash_logs` |
+| `isError: true` with `game_not_running` | game not launched, or the `:game` process died | `game_status`, then `list_crash_logs` |
 | game bridge unavailable | the game activity is gone (crash, stop, screen off long enough) | `launch_game` again; the launcher itself is still alive |
+| `elf_*` fail with `game_bridge_unavailable` | the `:game` process is not running, and ELF parsing runs there | launch the game, then retry; the file is parsed from the instance, not from memory |
+| `virtual_display_unavailable` | this build has no virtual-display subsystem, or the class is missing | use `fullscreen`; nothing else depends on it |
 | `ANDROID_VERSION_UNSUPPORTED` | device is Android 9 | use `fullscreen`; mod loading and the RE tools work without the virtual display |
 | `DISPLAY_CREATE_FAILED` / `NO_VIRTUAL_DISPLAY` | ROM refused the app-created display, no root fallback | stay on `fullscreen`, or use root |
 | `overlayAttached` stays false | "display over other apps" not granted | grant it, then set `floating` again |
