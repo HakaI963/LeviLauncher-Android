@@ -45,8 +45,10 @@ Every tool returns a JSON object. Success has `"ok": true`; failure is
 
 1. On the phone: Settings -> Basic -> **MCP connect** (directly under the logcat overlay
    switch). Turn it on.
-2. Open the MCP details screen: it shows the endpoint URL, the bearer token, the port, a LAN
-   toggle and a live request log. Copy the token from there; treat it as a password.
+2. Open the MCP details screen ("MCP connection details"). It shows the endpoint, the bearer
+   token with **Copy token** / **Rotate token**, the port with **Apply port**, an **Allow LAN
+   access** switch and a live list of recent requests. Copy the token from there; treat it as
+   a password. Rotating it invalidates any client that is already connected.
 3. On the computer, forward the port over USB:
    ```sh
    adb forward tcp:8780 tcp:8780
@@ -132,7 +134,7 @@ Paths are either `@root/relative` or absolute under a root. Roots come from `lis
 |---|---|---|---|
 | `logcat_tail` | `pid?`, `tag?`, `priority?`, `max_lines?` | lines | `pid` is `launcher`, `game`, `all` or a number; `priority` is `V D I W E F` |
 | `logcat_clear` | - | ok | |
-| `read_gamelog` | `instance_id?`, `file?`, `limit?` | game process log | works only while the game runs |
+| `read_gamelog` | `instance_id?`, `file?`, `limit?` | game log file lines | reads the instance's files on disk, so it works after a crash |
 | `list_crash_logs` | `max_entries?` | crash files with time and size | launcher, game and native crashes |
 | `read_crash_log` | `name?` / `path?`, `offset?`, `limit?` | numbered text lines | newest first from `list_crash_logs` |
 | `read_mod_diag` | `instance_id?`, `limit?` | `levimod_diag.txt` contents | present only in mods built with `-DMOD_DEBUG_DIAG` |
@@ -405,6 +407,7 @@ coordinate space, not the tool - re-read `game_surface_size` after a resize.
 | `elf_*` fail with `game_bridge_unavailable` | the `:game` process is not running, and ELF parsing runs there | launch the game, then retry; the file is parsed from the instance, not from memory |
 | `virtual_display_unavailable` | this build has no virtual-display subsystem, or the class is missing | use `fullscreen`; nothing else depends on it |
 | `ANDROID_VERSION_UNSUPPORTED` | device is Android 9 | use `fullscreen`; mod loading and the RE tools work without the virtual display |
+| no root (`rootAvailable: false`) | the app-created display needs no root | nothing to fix: window and floating modes still work; only the ROM fallback is unavailable |
 | `DISPLAY_CREATE_FAILED` / `NO_VIRTUAL_DISPLAY` | ROM refused the app-created display, no root fallback | stay on `fullscreen`, or use root |
 | `overlayAttached` stays false | "display over other apps" not granted | grant it, then set `floating` again |
 | `path is outside every allowed root` | absolute path outside the reported roots | use `@root/relative` from `list_roots` |

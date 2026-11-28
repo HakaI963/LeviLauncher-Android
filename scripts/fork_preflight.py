@@ -495,8 +495,15 @@ def registry_tool_names():
     names = set()
     for path in files:
         for line in read_text(path).splitlines():
-            if TOOL_DECLARATION.search(line) or TOOL_REGISTRATION.search(line):
+            if TOOL_DECLARATION.search(line):
+                # super(manager, "list_mods", ...) or super(manager, c ? "enable_mod" : "disable_mod", ...)
                 names.update(TOOL_STRING_LITERAL.findall(line))
+            elif TOOL_REGISTRATION.search(line):
+                # registry.add(new ListPacks(manager, "resource_packs", "list_resource_packs"));
+                # only the last literal is the tool name, the earlier ones are constructor data
+                found = TOOL_STRING_LITERAL.findall(line)
+                if found:
+                    names.add(found[-1])
     return names
 
 

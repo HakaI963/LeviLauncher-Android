@@ -200,7 +200,7 @@ final class PrivilegedEngine implements AutoCloseable {
                     for (int index = 0; index < points.length(); index++) {
                         JSONArray pair = points.optJSONArray(index);
                         if (pair == null || pair.length() < 2) return error("INVALID_PATH");
-                        path.add(point(pair.optInt(0, 0), pair.optInt(1, 0)));
+                        path.add(new int[]{pair.optInt(0, 0), pair.optInt(1, 0)});
                     }
                     int duration = Math.max(100, Math.min(2000, request.optInt("durationMs", 300)));
                     JSONObject reply = new JSONObject();

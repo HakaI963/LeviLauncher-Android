@@ -5,6 +5,7 @@ import io.ktor.server.application.*
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.engine.serverConfig
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -36,12 +37,20 @@ class McpHttpHost(
         ServerSocket().use { probe ->
             probe.bind(InetSocketAddress(bindHost, port))
         }
-        val created = embeddedServer(CIO, port = port, host = bindHost) { mcpModule() }
+        val config = serverConfig {
+            module { mcpModule() }
+        }
+        val created = embeddedServer(CIO, config) {
+            connector {
+                this.host = bindHost
+                this.port = port
+            }
+        }
         try {
             created.start(wait = false)
             runBlocking { withTimeout(5000) { created.engine.resolvedConnectors() } }
         } catch (error: Throwable) {
-            runCatching { created.stop(0, 200) }
+            runCatching { created.stop(0L, 200L) }
             throw error
         }
         engine = created

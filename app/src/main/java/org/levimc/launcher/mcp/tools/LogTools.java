@@ -461,8 +461,10 @@ public final class LogTools {
     /** Applies offset/limit to a text blob and stores it in {@code json}. */
     private static JSONObject sliceLines(String text, JSONObject arguments, JSONObject json) {
         String[] lines = text.split("\n", -1);
-        int offset = Math.max(1, intArg(arguments, "offset", 1));
-        int limit = clampedInt(arguments, "limit", 2000, 1, 20000);
+        // This helper is static and lives on the container class, so it cannot use the protected
+        // static helpers that AbstractMcpTool gives its subclasses.
+        int offset = Math.max(1, arguments == null ? 1 : arguments.optInt("offset", 1));
+        int limit = Math.min(20000, Math.max(1, arguments == null ? 2000 : arguments.optInt("limit", 2000)));
         McpJson.put(json, "total_lines", lines.length);
         int start = Math.min(offset - 1, lines.length);
         int end = Math.min(start + limit, lines.length);

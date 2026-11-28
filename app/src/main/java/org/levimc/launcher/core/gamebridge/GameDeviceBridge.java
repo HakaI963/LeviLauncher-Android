@@ -663,7 +663,7 @@ public final class GameDeviceBridge implements GameBridge {
         ProcessBuilder builder = new ProcessBuilder(logcatBinary(), "-d", "-v", "threadtime",
                 "--pid", String.valueOf(Process.myPid()));
         builder.redirectErrorStream(true);
-        Process process = null;
+        java.lang.Process process = null;
         BufferedReader reader = null;
         ArrayDeque<String> lines = new ArrayDeque<>(limit + 1);
         long chars = 0;

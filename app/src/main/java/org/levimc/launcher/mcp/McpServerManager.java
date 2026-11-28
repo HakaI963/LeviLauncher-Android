@@ -74,6 +74,12 @@ public final class McpServerManager {
     private McpServerManager(Context context) {
         this.appContext = context.getApplicationContext();
         this.prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        // The settings tools read FeatureSettings reflectively; make sure it has an app context
+        // even when the MCP layer is touched before LauncherApplication.onCreate finished.
+        try {
+            org.levimc.launcher.settings.FeatureSettings.init(appContext);
+        } catch (Throwable ignored) {
+        }
         this.worker = Executors.newSingleThreadExecutor(new ThreadFactory() {
             @Override
             public Thread newThread(Runnable r) {
@@ -307,7 +313,8 @@ public final class McpServerManager {
 
     // ------------------------------------------------------- internal access
 
-    Context context() {
+    /** Application context the manager was installed with; tools use it for storage and bridges. */
+    public Context context() {
         return appContext;
     }
 

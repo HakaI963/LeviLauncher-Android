@@ -89,32 +89,32 @@ public final class McpJson {
 
         /** Adds an optional string property. */
         public Props string(String name, String description) {
-            return add(name, string(description), false);
+            return add(name, McpJson.string(description), false);
         }
 
         /** Adds a required string property. */
         public Props requiredString(String name, String description) {
-            return add(name, string(description), true);
+            return add(name, McpJson.string(description), true);
         }
 
         /** Adds an optional boolean property. */
         public Props bool(String name, String description) {
-            return add(name, bool(description), false);
+            return add(name, McpJson.bool(description), false);
         }
 
         /** Adds an optional integer property. */
         public Props integer(String name, String description, Integer min, Integer max) {
-            return add(name, integer(description, min, max), false);
+            return add(name, McpJson.integer(description, min, max), false);
         }
 
         /** Adds a required integer property. */
         public Props requiredInteger(String name, String description, Integer min, Integer max) {
-            return add(name, integer(description, min, max), true);
+            return add(name, McpJson.integer(description, min, max), true);
         }
 
         /** Adds an optional string property with a fixed value set. */
         public Props choice(String name, String description, String... values) {
-            return add(name, enumeration(description, values), false);
+            return add(name, McpJson.enumeration(description, values), false);
         }
 
         /** Builds the object schema. */

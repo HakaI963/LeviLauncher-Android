@@ -50,11 +50,9 @@ final class VDisplayLocalBackend implements VDisplayEngine.Backend {
 
     @Override
     public boolean start(int requestedWidth, int requestedHeight, int density) {
-        Surface target = surface;
-        if (target == null || !target.isValid()) {
-            lastError = "WINDOW_SURFACE_UNAVAILABLE";
-            return false;
-        }
+        // A null output surface is allowed by the platform: the display exists immediately and the
+        // window's surface is attached later with setSurface() once the SurfaceView is laid out.
+        Surface target = surface != null && surface.isValid() ? surface : null;
         try {
             DisplayManager manager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
             if (manager == null) {
@@ -86,8 +84,10 @@ final class VDisplayLocalBackend implements VDisplayEngine.Backend {
         if (current == null || next == null || !next.isValid()) return;
         try {
             current.setSurface(next);
+            lastError = null;
         } catch (Throwable failure) {
-            // Older ROMs do not implement setSurface for app-created displays: recreate instead.
+            // Older ROMs do not implement setSurface for app-created displays: the caller keeps
+            // the last frame and reports DISPLAY_SURFACE_REJECTED in status().
             Log.w(TAG, "setSurface rejected", failure);
             lastError = "DISPLAY_SURFACE_REJECTED";
         }

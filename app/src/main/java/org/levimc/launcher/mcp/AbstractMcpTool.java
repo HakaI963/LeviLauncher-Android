@@ -16,6 +16,12 @@ public abstract class AbstractMcpTool implements McpTool {
     private final JSONObject schema;
     private final boolean readOnly;
 
+    /** Convenience for the (frequent) read-write tool case. */
+    protected AbstractMcpTool(McpServerManager manager, String name, String description,
+                              JSONObject schema) {
+        this(manager, name, description, schema, false);
+    }
+
     protected AbstractMcpTool(McpServerManager manager, String name, String description,
                               JSONObject schema, boolean readOnly) {
         this.manager = manager;

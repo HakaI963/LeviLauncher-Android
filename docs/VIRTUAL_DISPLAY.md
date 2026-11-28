@@ -5,8 +5,8 @@ own screen. The launcher then stays alive in the background while you (or an AI 
 the MCP server) keep the game on a small window, switch to other apps, and come back.
 
 The setting is under Settings -> Advanced, the same place as the other experiment switches.
-The choice is remembered and takes effect the next time the game is launched; switching modes
-while the game runs restarts its presentation.
+The choice is remembered, and it is read when the game is launched: a game that is already
+running stays on the display it started on, so change the mode and then relaunch.
 
 ## The three modes
 

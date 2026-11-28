@@ -333,8 +333,11 @@ final class VDisplayWindow {
 
             TextView close = chromeButton(R.string.vdisplay_window_close);
             close.setOnClickListener(v -> {
+                // Closing the window ends the hosted session: the game cannot keep running on a
+                // display nobody can see.
                 manager.detachOverlay();
-                manager.setMode(VirtualDisplayManager.Mode.OFF);
+                manager.stopGame();
+                manager.releaseGameDisplay();
             });
             bar.addView(close);
             return bar;

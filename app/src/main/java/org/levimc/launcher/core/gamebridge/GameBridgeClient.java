@@ -60,6 +60,7 @@ public final class GameBridgeClient implements GameBridge {
     private volatile boolean bound;
     private volatile boolean connecting;
     private volatile boolean finishedReceived;
+    private volatile boolean deathReported;
     private volatile String lastState = "";
     private volatile int lastKnownPid = -1;
 
@@ -267,6 +268,7 @@ public final class GameBridgeClient implements GameBridge {
             }
             attempt = 0;
             nextRetryAt = 0L;
+            deathReported = false;
         }
         if (service == null) {
             scheduleReconnect();
@@ -314,6 +316,11 @@ public final class GameBridgeClient implements GameBridge {
 
     /** Handles binder death, which is how a native crash inside the game reaches the launcher. */
     private void handleBinderDied() {
+        if (deathReported) {
+            // onBindingDied, the death recipient and a failed call can all report the same death.
+            return;
+        }
+        deathReported = true;
         synchronized (lock) {
             binder = null;
             bound = false;
@@ -408,6 +415,7 @@ public final class GameBridgeClient implements GameBridge {
         }
         if (GameProcessEvents.STATE_STARTED.equals(state)) {
             finishedReceived = false;
+            deathReported = false;
             ensureBound();
             notifyOnMain(new ListenerCall() {
                 @Override

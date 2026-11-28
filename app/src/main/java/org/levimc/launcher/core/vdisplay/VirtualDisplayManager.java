@@ -190,6 +190,22 @@ public final class VirtualDisplayManager {
             }
             if (!next.isRunning()) {
                 if (host != null) VDisplayWindow.detachOverlay(this, host);
+                // A hosted game cannot outlive its display: stop it first, on the same worker the
+                // engine stop is queued on, so the order stays deterministic.
+                if (gameRequested) {
+                    gameRequested = false;
+                    try {
+                        worker.execute(() -> {
+                            try {
+                                VDisplayGameHost.finishHostedGame(context, engine.isPrivileged());
+                            } catch (Throwable ignored) {
+                                // The game process is already gone.
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                        // Nothing else to do.
+                    }
+                }
                 worker.execute(this::stopEngineQuietly);
                 notifyState();
                 return true;
