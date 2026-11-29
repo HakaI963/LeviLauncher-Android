@@ -28,6 +28,8 @@ class VScreenClient(private val context: Context) {
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "vdscreen-io").apply { isDaemon = true } }
     private var process: Process? = null
+    private var server: java.net.ServerSocket? = null
+    private var socket: java.net.Socket? = null
     private var writer: BufferedWriter? = null
     private var reader: BufferedReader? = null
     private val lock = Any()
@@ -42,7 +44,7 @@ class VScreenClient(private val context: Context) {
     private var handleId: String = ""
 
     /** True while the helper is alive (Java-friendly accessor). */
-    fun isRunning(): Boolean = process?.isAlive == true
+    fun isRunning(): Boolean = socket?.isConnected == true
 
     /** Display id currently owned by the helper (Java-friendly accessor). */
     fun currentDisplayId(): Int = displayId
@@ -51,15 +53,20 @@ class VScreenClient(private val context: Context) {
     fun start(): Boolean {
         if (isRunning()) return true
         return try {
-            val apk = context.applicationInfo.sourceDir
-            val command = "CLASSPATH=$apk app_process /system/bin $MAIN_CLASS"
-            val started = ProcessBuilder("/system/bin/su", "-c", command)
-                .redirectErrorStream(true)
-                .start()
+            // The helper connects back to us: `su -c` does not keep the child's stdin open.
+            server = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+            val port = server!!.localPort
+            val started = ProcessBuilder(
+                "/system/bin/su", "-c",
+                "CLASSPATH=" + context.applicationInfo.sourceDir + " app_process /system/bin " + MAIN_CLASS + " " + port,
+            ).redirectErrorStream(true).start()
             process = started
-            writer = BufferedWriter(OutputStreamWriter(started.outputStream, Charsets.UTF_8))
-            reader = BufferedReader(started.inputStream.reader(Charsets.UTF_8))
-            started.isAlive
+            server!!.soTimeout = 15000
+            val socket = server!!.accept()
+            this.socket = socket
+            writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
+            reader = BufferedReader(socket.getInputStream().reader(Charsets.UTF_8))
+            true
         } catch (error: Throwable) {
             Log.w(TAG, "could not start the privileged display helper", error)
             stop()
@@ -146,9 +153,19 @@ class VScreenClient(private val context: Context) {
         } catch (ignored: Throwable) {
         }
         try {
+            socket?.close()
+        } catch (ignored: Throwable) {
+        }
+        try {
+            server?.close()
+        } catch (ignored: Throwable) {
+        }
+        try {
             process?.destroy()
         } catch (ignored: Throwable) {
         }
+        socket = null
+        server = null
         process = null
         writer = null
         reader = null
