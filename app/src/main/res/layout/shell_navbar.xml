@@ -106,6 +106,12 @@
                     android:text="@string/nav_about" />
 
                 <TextView
+                    android:id="@+id/nav_tab_vdisplay"
+                    style="@style/Widget.Levi.NavbarItem"
+                    android:drawableStart="@drawable/ic_nav_display"
+                    android:text="@string/nav_vdisplay" />
+
+                <TextView
                     android:id="@+id/nav_tab_settings"
                     style="@style/Widget.Levi.NavbarItem"
                     android:drawableStart="@drawable/ic_nav_settings"

@@ -48,48 +48,6 @@ public class GameBridgeService extends Service {
      *
      * @param activity the running game activity, ignored when {@code null}
      */
-    /**
-     * Creates the {@code :game} process before the game activity starts.
-     *
-     * <p>Upstream runs the game inside the launcher process, so the activity's
-     * {@code android.app.lib_name=preloader} meta-data never triggers a library load: the process
-     * already exists. Now that the game has its own process, launching the activity first would
-     * make the linker load {@code libpreloader.so} at process birth — before any Java initialisation
-     * and before {@code ModManager} prepares the runtime — which breaks the gxcore bootstrap and
-     * aborts every launch. Binding this service first creates the process without any library
-     * preload, restoring upstream's order: process, then Java init, then explicit preloader load.
-     */
-    public static void preheat(Context context) {
-        if (context == null) {
-            return;
-        }
-        Context app = context.getApplicationContext();
-        if (preheatConnection != null) {
-            return;
-        }
-        try {
-            ServiceConnection connection = new ServiceConnection() {
-                @Override
-                public void onServiceConnected(ComponentName name, IBinder service) {
-                    // The process exists now; nothing else to do here.
-                }
-
-                @Override
-                public void onServiceDisconnected(ComponentName name) {
-                }
-            };
-            Intent intent = new Intent(app, GameBridgeService.class);
-            intent.setAction("org.levimc.launcher.action.GAME_PREHEAT");
-            if (app.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
-                preheatConnection = connection;
-            }
-        } catch (Throwable error) {
-            Log.w(TAG, "could not pre-create the game process", error);
-        }
-    }
-
-    private static volatile ServiceConnection preheatConnection;
-
     public static void attach(Activity activity) {
         if (activity == null) {
             return;

@@ -218,14 +218,6 @@ public class MinecraftLauncher {
 
         LauncherBackgroundController.suspendForMinecraft();
 
-        // Create the :game process before the activity starts, so the preloader is only loaded
-        // when ModManager prepares the runtime (see GameBridgeService.preheat).
-        try {
-            org.levimc.launcher.core.gamebridge.GameBridgeService.preheat(context);
-        } catch (Throwable error) {
-            Log.w(TAG, "game process preheat failed", error);
-        }
-
         // Virtual display: when the user picked "small window" or "floating", the game is hosted
         // on a secondary display owned by the launcher instead of taking over the phone screen.
         // prepareGameDisplay() returns 0 for the normal fullscreen mode (or when hosting is not

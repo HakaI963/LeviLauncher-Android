@@ -394,42 +394,10 @@ public class MainActivity extends BaseActivity {
         }
         // The home screen is the host for the virtual-display window when the game is not in
         // fullscreen mode; the manager needs a real activity to build its window in.
-        org.levimc.launcher.core.vdisplay.VirtualDisplayManager vdisplay = null;
         try {
-            vdisplay = org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(this);
-            vdisplay.attachHost(this);
+            org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(this).attachHost(this);
         } catch (Throwable ignored) {
         }
-        showDockedGameWindow(vdisplay);
-    }
-
-    /**
-     * In "small window" mode the running game is shown inside the home screen, in the place of the
-     * Launch card, so every other home button simply reflows around it.
-     */
-    private void showDockedGameWindow(org.levimc.launcher.core.vdisplay.VirtualDisplayManager vdisplay) {
-        android.view.ViewGroup host = findViewById(R.id.vdisplay_host);
-        android.view.View mainCard = findViewById(R.id.main_card);
-        if (host == null) return;
-        boolean docked = vdisplay != null
-                && vdisplay.getMode() == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW
-                && vdisplay.isGameHosted();
-        if (!docked) {
-            host.removeAllViews();
-            host.setVisibility(android.view.View.GONE);
-            if (mainCard != null) mainCard.setVisibility(android.view.View.VISIBLE);
-            return;
-        }
-        if (host.getChildCount() == 0) {
-            android.view.View window = vdisplay.createWindowView(this);
-            if (window != null) {
-                host.addView(window, new android.widget.FrameLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-            }
-        }
-        host.setVisibility(android.view.View.VISIBLE);
-        if (mainCard != null) mainCard.setVisibility(android.view.View.GONE);
     }
 
     @Override

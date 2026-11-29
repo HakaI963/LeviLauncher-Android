@@ -471,7 +471,6 @@
 
         <activity
             android:name=".core.minecraft.MinecraftLoadingActivity"
-            android:process=":game"
             android:alwaysRetainTaskState="true"
             android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
             android:excludeFromRecents="false"
@@ -483,7 +482,6 @@
 
         <activity
             android:name=".core.minecraft.MinecraftActivity"
-            android:process=":game"
             android:alwaysRetainTaskState="true"
             android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
             android:excludeFromRecents="false"
@@ -500,8 +498,7 @@
         <!-- In-game bridge: lives in the :game process, bound by the launcher and the MCP server. -->
         <service
             android:name="org.levimc.launcher.core.gamebridge.GameBridgeService"
-            android:exported="false"
-            android:process=":game" />
+            android:exported="false" />
 
         <!-- Keeps the launcher (and a hosted virtual display) alive while it is in the background. -->
         <service
@@ -514,6 +511,15 @@
         </service>
 
         <!-- MCP server details screen (endpoint, token, port, tools, live log). -->
+        <activity
+            android:name="org.levimc.launcher.ui.activities.VDisplayActivity"
+            android:exported="false"
+            android:label="@string/vdisplay_screen_title"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
+            android:theme="@style/Base.Theme.FullScreen"
+            tools:ignore="DiscouragedApi" />
+
         <activity
             android:name="org.levimc.launcher.ui.activities.McpSettingsActivity"
             android:exported="false"

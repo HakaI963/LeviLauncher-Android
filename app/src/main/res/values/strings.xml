@@ -1156,4 +1156,6 @@
     <string name="vdisplay_notification_channel">Virtual display</string>
     <string name="vdisplay_notification_title">Minecraft is running on the virtual display</string>
     <string name="vdisplay_notification_text">LeviLauncher stays alive in the background so the game keeps running.</string>
+    <string name="nav_vdisplay">Display</string>
+    <string name="vdisplay_screen_title">Virtual display</string>
 </resources>

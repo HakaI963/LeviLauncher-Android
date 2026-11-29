@@ -160,6 +160,50 @@ public final class UiTools {
 
     // ------------------------------------------------------------------ tools
 
+
+    /**
+     * Copies the largest {@link SurfaceView} of the activity into a bitmap. This is what makes
+     * {@code screenshot} work while the launcher is in the background and what captures the
+     * Minecraft surface, without ever touching the system screenshot API.
+     */
+    static boolean captureSurfaceView(Activity activity, java.util.concurrent.atomic.AtomicReference<Bitmap> out) {
+        try {
+            View decor = activity.getWindow().getDecorView();
+            android.view.SurfaceView best = null;
+            java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+            queue.add(decor);
+            while (!queue.isEmpty()) {
+                View view = queue.removeFirst();
+                if (view instanceof android.view.SurfaceView && view.getVisibility() == View.VISIBLE) {
+                    android.view.SurfaceView candidate = (android.view.SurfaceView) view;
+                    if (best == null
+                            || candidate.getWidth() * candidate.getHeight() > best.getWidth() * best.getHeight()) {
+                        best = candidate;
+                    }
+                }
+                if (view instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup group = (android.view.ViewGroup) view;
+                    for (int i = 0; i < group.getChildCount(); i++) {
+                        queue.add(group.getChildAt(i));
+                    }
+                }
+            }
+            if (best == null || best.getWidth() <= 0 || best.getHeight() <= 0) return false;
+            Bitmap bitmap = Bitmap.createBitmap(best.getWidth(), best.getHeight(), Bitmap.Config.ARGB_8888);
+            final CountDownLatch latch = new CountDownLatch(1);
+            final boolean[] ok = {false};
+            PixelCopy.request(best, bitmap, code -> {
+                ok[0] = code == PixelCopy.SUCCESS;
+                latch.countDown();
+            }, new Handler(Looper.getMainLooper()));
+            if (!latch.await(2, TimeUnit.SECONDS) || !ok[0]) return false;
+            out.set(bitmap);
+            return true;
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
     /** {@code screenshot}: the launcher UI, not the game. */
     static final class Screenshot extends AbstractMcpTool {
         Screenshot(McpServerManager manager) {
@@ -194,7 +238,17 @@ public final class UiTools {
                 Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                 PixelCopy.request(activity.getWindow(), bitmap, code -> {
                     resultCode.set(code);
-                    if (code == PixelCopy.SUCCESS) capture.set(bitmap);
+                    if (code == PixelCopy.SUCCESS) {
+                        capture.set(bitmap);
+                        latch.countDown();
+                        return;
+                    }
+                    // The window copy is refused while the launcher is in the background (and for
+                    // hardware surfaces such as the game view). Both are still our own content, so
+                    // fall back to reading the largest SurfaceView we own instead of giving up.
+                    if (!captureSurfaceView(activity, capture)) {
+                        resultCode.set(code);
+                    }
                     latch.countDown();
                 }, new Handler(Looper.getMainLooper()));
                 return Boolean.TRUE;
