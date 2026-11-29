@@ -58,6 +58,10 @@ class MinecraftLoadingActivity : BaseActivity(), MinecraftRuntimePreparer.Progre
 
     override fun onCreate(savedInstanceState: Bundle?) {
         LauncherBackgroundController.suspendForMinecraft()
+        // A launch hosted on the virtual display arrives through `am start --display`, which can
+        // only carry strings. The real intent was marshalled to a file: restore it here, before
+        // anything reads the extras.
+        restoreHostedLaunchIntent()
         super.onCreate(savedInstanceState)
         trace = LaunchTrace.ensure(intent)
         trace.mark("MinecraftLoadingActivity onCreate")
@@ -92,6 +96,33 @@ class MinecraftLoadingActivity : BaseActivity(), MinecraftRuntimePreparer.Progre
         appendLog("Preparing launch")
         appendLog("Preparing game files")
         startPreparingAfterFirstDraw()
+    }
+
+    /**
+     * Replaces this activity's intent with the one a privileged launch wrote to disk, so the
+     * normal launch path (storage paths, instance, trace, mods) keeps working unchanged.
+     */
+    private fun restoreHostedLaunchIntent() {
+        val path = intent?.getStringExtra(
+            org.levimc.launcher.core.vdisplay.VDisplayHostLauncher.EXTRA_LAUNCH_FILE
+        ) ?: return
+        try {
+            val file = java.io.File(path)
+            val bytes = file.readBytes()
+            val parcel = android.os.Parcel.obtain()
+            try {
+                parcel.unmarshall(bytes, 0, bytes.size)
+                parcel.setDataPosition(0)
+                val restored = Intent.CREATOR.createFromParcel(parcel)
+                restored.setExtrasClassLoader(javaClass.classLoader)
+                setIntent(restored)
+            } finally {
+                parcel.recycle()
+            }
+            file.delete()
+        } catch (error: Throwable) {
+            android.util.Log.w("MinecraftLoading", "could not restore the hosted launch intent", error)
+        }
     }
 
     override fun shouldSkipNavBar(): Boolean = true

@@ -62,6 +62,7 @@ public class McpSettingsActivity extends BaseActivity implements McpServerManage
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_mcp_settings);
         manager = McpServerManager.get(this);
+        logMeasuredWidths();
         bindViews();
         wireActions();
         buildToolList();
@@ -86,6 +87,21 @@ public class McpSettingsActivity extends BaseActivity implements McpServerManage
     public void onMcpStateChanged() {
         mainHandler.removeCallbacks(refreshTask);
         mainHandler.post(refreshTask);
+    }
+
+    /** Temporary diagnostic: reports which container loses the screen width in portrait. */
+    private void logMeasuredWidths() {
+        getWindow().getDecorView().post(() -> {
+            View scroll = findViewById(R.id.mcp_settings_scroll);
+            View root = findViewById(R.id.mcp_settings_root);
+            View card = findViewById(R.id.mcp_header);
+            View shell = getWindow().getDecorView();
+            android.util.Log.i("McpLayout", "screen=" + getResources().getDisplayMetrics().widthPixels
+                    + " decor=" + shell.getWidth()
+                    + " scroll=" + (scroll == null ? -1 : scroll.getWidth())
+                    + " root=" + (root == null ? -1 : root.getWidth())
+                    + " card=" + (card == null ? -1 : card.getWidth()));
+        });
     }
 
     private void bindViews() {

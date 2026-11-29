@@ -227,14 +227,28 @@ public class MinecraftLauncher {
             hostDisplayId = org.levimc.launcher.core.vdisplay.VirtualDisplayManager
                     .get(context).prepareGameDisplay();
         } catch (Throwable error) {
-            Log.w(TAG, "Virtual display unavailable, launching fullscreen", error);
+            Log.w(TAG, "Virtual display unavailable", error);
         }
         trace.mark("Virtual display host display id=" + hostDisplayId);
+
+        // Hosting must never be able to block playing: if the display cannot be used we fall back
+        // to the normal fullscreen launch that upstream always did.
+        boolean hosted = false;
         if (hostDisplayId > 0) {
-            android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
-            options.setLaunchDisplayId(hostDisplayId);
-            activity.startActivity(launchIntent, options.toBundle());
-        } else {
+            String hostError = org.levimc.launcher.core.vdisplay.VDisplayHostLauncher
+                    .launch(activity, launchIntent, hostDisplayId);
+            hosted = hostError == null;
+            if (!hosted) {
+                trace.error("Launching on the virtual display failed", String.valueOf(hostError));
+                try {
+                    org.levimc.launcher.core.vdisplay.VirtualDisplayManager
+                            .get(context).releaseGameDisplay();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        trace.mark(hosted ? "Game started on the virtual display" : "Game started fullscreen");
+        if (!hosted) {
             activity.startActivity(launchIntent);
         }
         activity.overridePendingTransition(R.anim.fade_in, R.anim.fade_out);

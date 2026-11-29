@@ -57,32 +57,6 @@
 
         <View style="@style/settings_Divider" />
 
-        <!-- Launch the game onto the virtual display -->
-        <LinearLayout
-            android:id="@+id/vdisplay_launch_row"
-            style="@style/settings_Row">
-
-            <LinearLayout style="@style/settings_RowText">
-
-                <TextView
-                    style="@style/settings_RowTitle"
-                    android:text="@string/vdisplay_launch_title" />
-
-                <TextView
-                    style="@style/settings_RowDesc"
-                    android:text="@string/vdisplay_launch_desc" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/vdisplay_launch_action"
-                style="@style/Widget.Levi.Button.Secondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/vdisplay_launch_action" />
-        </LinearLayout>
-
-        <View style="@style/settings_Divider" />
-
         <!-- Live status of the virtual display -->
         <TextView
             android:id="@+id/vdisplay_status"

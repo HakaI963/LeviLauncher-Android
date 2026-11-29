@@ -31,9 +31,13 @@ class LauncherApplication : Application() {
         // activity is in front, and the game activity no longer lives in this process.
         LogcatOverlayManager.init(this)
 
+        // PackageService is needed by the game runtime too: preparing the game files of an
+        // instance happens in the :game process, and it throws "PackageService.init has not run"
+        // when this is skipped there.
+        PackageService.init(this)
+
         if (processName.endsWith(":game")) return
 
-        PackageService.init(this)
         NewsNotificationHelper.initialize(this)
 
         preferences = PreferenceManager.getDefaultSharedPreferences(this)
