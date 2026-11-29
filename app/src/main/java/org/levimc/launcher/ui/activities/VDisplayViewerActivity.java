@@ -75,11 +75,6 @@ public class VDisplayViewerActivity extends Activity {
 
         // The reference architecture only: a privileged virtual display whose frames are mirrored
         // into a plain view. Nothing here invents a second window, a chrome bar or a surface handoff.
-        if (!manager.isPrivileged()) {
-            Log.i(TAG, "the privileged virtual display is not available, launching normally");
-            fallbackToNormalLaunch();
-            return;
-        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -111,6 +106,14 @@ public class VDisplayViewerActivity extends Activity {
         started = true;
         Intent launchIntent = getIntent().getParcelableExtra(EXTRA_LAUNCH_INTENT);
         int displayId = manager.prepareGameDisplay();
+        if (displayId > 0 && !manager.isPrivileged()) {
+            // The in-process display cannot be mirrored reliably on this ROM; do not leave a game
+            // running invisibly: fall back to a normal launch.
+            Log.i(TAG, "no privileged display, launching normally");
+            manager.releaseGameDisplay();
+            fallbackToNormalLaunch();
+            return;
+        }
         String error = displayId > 0
                 ? VDisplayHostLauncher.launch(this, launchIntent, displayId)
                 : "NO_VIRTUAL_DISPLAY";

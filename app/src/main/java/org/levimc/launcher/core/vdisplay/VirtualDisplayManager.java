@@ -257,19 +257,22 @@ public final class VirtualDisplayManager {
                 notifyState();
                 return 0;
             }
-            if (!VDisplayWindow.ensureHost(this, host)) {
-                lastError = VDisplayWindow.hostUnavailableReason();
-                notifyState();
-                return 0;
-            }
             int[] size = displaySize();
-            Surface surface = VDisplayWindow.hostSurface();
-            int displayId = engine.prepare(size[0], size[1], density(), surface);
+            int displayId = -1;
+            // Reference architecture: with root, the privileged display owns the display and streams
+            // frames to us. It is the only backend whose content we can mirror on every ROM, so it
+            // goes first; the in-process display stays as the fallback for unrooted devices.
+            if (RootShell.probeRoot() && engine.startPrivileged(size[0], size[1], density())) {
+                displayId = engine.getDisplayId();
+            }
             if (displayId <= 0) {
-                // ROM refused the app-created display: try the privileged path as a fallback.
-                if (RootShell.rootLikely() && engine.startPrivileged(size[0], size[1], density())) {
-                    displayId = engine.getDisplayId();
+                if (!VDisplayWindow.ensureHost(this, host)) {
+                    lastError = VDisplayWindow.hostUnavailableReason();
+                    notifyState();
+                    return 0;
                 }
+                Surface surface = VDisplayWindow.hostSurface();
+                displayId = engine.prepare(size[0], size[1], density(), surface);
             }
             if (displayId > 0) {
                 gameRequested = true;
