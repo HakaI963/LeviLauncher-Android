@@ -102,7 +102,6 @@ public class VDisplayActivity extends BaseActivity {
                     displayWidth = width;
                     displayHeight = height;
                     if (preview != null) preview.setImageBitmap(bitmap);
-                    androidx.fragment.app.FragmentActivity ignored = null;
                     View stage = findViewById(R.id.vdisplay_stage);
                     if (stage != null) stage.setVisibility(View.VISIBLE);
                 }
