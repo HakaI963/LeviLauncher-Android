@@ -93,7 +93,8 @@ public class VDisplayActivity extends BaseActivity {
             }
             JSONObject created = client.create(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_DPI, 0);
             if (created == null || !created.optBoolean("ok")) {
-                main.post(() -> failed(launchIntent, "display not created"));
+                String code = created == null ? "no reply from the helper" : created.optString("code", "create failed");
+                main.post(() -> failed(launchIntent, code));
                 return;
             }
             displayWidth = created.optInt("width", DISPLAY_WIDTH);
@@ -128,6 +129,8 @@ public class VDisplayActivity extends BaseActivity {
                     JSONObject frame = active.observe();
                     if (frame != null) {
                         applyFrame(frame);
+                    } else if (status != null) {
+                        main.post(() -> status.setText(getString(R.string.vdisplay_status_error, "waiting for the game")));
                     }
                 }, "vdscreen-frame").start();
                 main.postDelayed(this, FRAME_INTERVAL_MS);
@@ -189,12 +192,13 @@ public class VDisplayActivity extends BaseActivity {
 
     private void stopHelper() {
         polling.set(false);
-        if (client != null) {
+        final VScreenClient active = client;
+        client = null;
+        if (active != null) {
             new Thread(() -> {
-                client.stop();
-                client.shutdown();
+                active.stop();
+                active.shutdown();
             }, "vdscreen-stop").start();
-            client = null;
         }
     }
 

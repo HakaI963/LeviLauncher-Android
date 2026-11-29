@@ -86,7 +86,9 @@ class VScreenClient(private val context: Context) {
                         Log.d(TAG, "helper: $line")
                         continue
                     }
-                    JSONObject(line.substring(RESULT_PREFIX.length))
+                    val reply = JSONObject(line.substring(RESULT_PREFIX.length))
+                    Log.i(TAG, "reply: " + reply.toString().take(300))
+                    reply
                 }
                 null
             } catch (error: Throwable) {
