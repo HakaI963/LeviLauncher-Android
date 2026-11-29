@@ -95,7 +95,12 @@ public final class VDisplayHostLauncher {
             return "INTENT_WRITE_FAILED";
         }
         ComponentName component = new ComponentName(context, MinecraftLoadingActivity.class);
+        // The reference launcher starts hosted apps with these flags:
+        // NEW_TASK | MULTIPLE_TASK | RESET_TASK_IF_NEEDED | EXCLUDE_FROM_RECENTS.
+        // Without MULTIPLE_TASK the new activity joins the launcher's existing task, the window
+        // manager keeps it on the phone display and the virtual display stays black.
         String command = "am start --display " + displayId
+                + " -f 0x18800000"
                 + " -n " + component.flattenToShortString()
                 + " --es " + EXTRA_LAUNCH_FILE + " " + intentFile.getAbsolutePath();
         String output = RootShell.run(command, 20000);
