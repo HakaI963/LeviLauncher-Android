@@ -35,7 +35,6 @@ public final class VDisplaySettingsBinder {
 
         SwitchMaterial toggle = root.findViewById(R.id.switch_vdisplay);
         SegmentedControl tabs = root.findViewById(R.id.vdisplay_mode_tabs);
-        MaterialButton launch = root.findViewById(R.id.vdisplay_launch_action);
         TextView status = root.findViewById(R.id.vdisplay_status);
         TextView rootStatus = root.findViewById(R.id.vdisplay_root_status);
 
@@ -46,7 +45,7 @@ public final class VDisplaySettingsBinder {
                     activity.getString(R.string.vdisplay_mode_floating));
         }
 
-        Runnable refresh = () -> refresh(activity, manager, toggle, tabs, launch, status, rootStatus);
+        Runnable refresh = () -> refresh(activity, manager, toggle, tabs, status, rootStatus);
 
         if (toggle != null) {
             toggle.setOnCheckedChangeListener((button, checked) -> {
@@ -84,22 +83,6 @@ public final class VDisplaySettingsBinder {
             });
         }
 
-        if (launch != null) {
-            launch.setOnClickListener(view -> {
-                if (manager.isGameHosted()) {
-                    manager.stopGame();
-                } else if (!manager.isSupported()) {
-                    Toast.makeText(activity, R.string.vdisplay_unsupported, Toast.LENGTH_LONG).show();
-                } else if (!manager.startHostedGame()) {
-                    String error = manager.getLastError();
-                    Toast.makeText(activity,
-                            activity.getString(R.string.vdisplay_launch_failed,
-                                    error == null ? activity.getString(R.string.vdisplay_error_unknown) : error),
-                            Toast.LENGTH_LONG).show();
-                }
-                refresh.run();
-            });
-        }
 
         if (rootStatus != null) {
             rootStatus.setClickable(true);
@@ -138,8 +121,7 @@ public final class VDisplaySettingsBinder {
     }
 
     private static void refresh(Activity activity, VirtualDisplayManager manager, SwitchMaterial toggle,
-                                SegmentedControl tabs, MaterialButton launch, TextView status,
-                                TextView rootStatus) {
+                                SegmentedControl tabs, TextView status, TextView rootStatus) {
         VirtualDisplayManager.Mode mode = manager.getMode();
         if (toggle != null) {
             boolean checked = mode != VirtualDisplayManager.Mode.OFF;
@@ -160,11 +142,6 @@ public final class VDisplaySettingsBinder {
                     break;
             }
             if (tabs.getSelectedIndex() != index) tabs.setSelectedIndex(index, false);
-        }
-        if (launch != null) {
-            launch.setText(manager.isGameHosted()
-                    ? R.string.vdisplay_stop_game : R.string.vdisplay_launch_action);
-            launch.setEnabled(manager.isSupported() || manager.isGameHosted());
         }
         if (status != null) {
             String error = manager.getLastError();
