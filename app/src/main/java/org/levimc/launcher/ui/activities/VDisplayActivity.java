@@ -91,7 +91,7 @@ public class VDisplayActivity extends BaseActivity {
                 main.post(() -> failed(launchIntent, "root unavailable"));
                 return;
             }
-            JSONObject created = client.create(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_DPI);
+            JSONObject created = client.create(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_DPI, 0);
             if (created == null || !created.optBoolean("ok")) {
                 main.post(() -> failed(launchIntent, "display not created"));
                 return;
@@ -120,7 +120,7 @@ public class VDisplayActivity extends BaseActivity {
             public void run() {
                 if (!polling.get()) return;
                 final VScreenClient active = client;
-                if (active == null || !active.isRunning) {
+                if (active == null || !active.isRunning()) {
                     polling.set(false);
                     return;
                 }
@@ -148,7 +148,7 @@ public class VDisplayActivity extends BaseActivity {
             main.post(() -> {
                 if (preview != null) preview.setImageBitmap(bitmap);
                 if (status != null) status.setText(getString(R.string.vdisplay_status_running,
-                        client == null ? 0 : client.getDisplayId(), displayWidth, displayHeight));
+                        client == null ? 0 : client.currentDisplayId(), displayWidth, displayHeight));
             });
         } catch (Throwable error) {
             Log.w(TAG, "bad frame", error);

@@ -41,9 +41,11 @@ class VScreenClient(private val context: Context) {
     @Volatile
     private var handleId: String = ""
 
-    /** True while the helper is alive. */
-    val isRunning: Boolean
-        get() = process?.isAlive == true
+    /** True while the helper is alive (Java-friendly accessor). */
+    fun isRunning(): Boolean = process?.isAlive == true
+
+    /** Display id currently owned by the helper (Java-friendly accessor). */
+    fun currentDisplayId(): Int = displayId
 
     /** Starts the helper; returns false when root is unavailable or denied. */
     fun start(): Boolean {
