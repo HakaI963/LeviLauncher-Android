@@ -160,7 +160,7 @@ final class PrivilegedInput implements AutoCloseable {
         try {
             if (event instanceof MotionEvent) {
                 MotionEvent previous = activeTouch;
-                int action = event.getActionMasked();
+                int action = ((MotionEvent) event).getActionMasked();
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     activeTouch = null;
                 } else {
@@ -169,7 +169,7 @@ final class PrivilegedInput implements AutoCloseable {
                 if (previous != null) previous.recycle();
             }
             InputEvent.class.getDeclaredMethod("setDisplayId", int.class).invoke(event, displayId);
-            if (event instanceof KeyEvent) event.setSource(InputDevice.SOURCE_KEYBOARD);
+            if (event instanceof KeyEvent) ((KeyEvent) event).setSource(InputDevice.SOURCE_KEYBOARD);
             Class<?> type = Build.VERSION.SDK_INT >= 34
                     ? Class.forName("android.hardware.input.InputManagerGlobal")
                     : Class.forName("android.hardware.input.InputManager");
