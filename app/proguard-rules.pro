@@ -111,3 +111,8 @@
     !static !transient <fields>;
     <init>();
 }
+
+# Ktor ships an IntelliJ debugger detector that references JDK-only classes
+# (java.lang.management) which do not exist on Android.
+-dontwarn java.lang.management.**
+-dontwarn io.ktor.util.debug.**
