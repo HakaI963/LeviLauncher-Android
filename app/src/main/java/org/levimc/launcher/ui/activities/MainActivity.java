@@ -408,7 +408,7 @@ public class MainActivity extends BaseActivity {
      * Launch card, so every other home button simply reflows around it.
      */
     private void showDockedGameWindow(org.levimc.launcher.core.vdisplay.VirtualDisplayManager vdisplay) {
-        android.view.View host = findViewById(R.id.vdisplay_host);
+        android.view.ViewGroup host = findViewById(R.id.vdisplay_host);
         android.view.View mainCard = findViewById(R.id.main_card);
         if (host == null) return;
         boolean docked = vdisplay != null
