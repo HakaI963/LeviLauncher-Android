@@ -459,11 +459,11 @@ public final class VirtualDisplayManager {
 
     // ------------------------------------------------------------------ host activity
 
-    void addListener(Listener listener) {
+    public void addListener(Listener listener) {
         if (listener != null && !listeners.contains(listener)) listeners.add(listener);
     }
 
-    void removeListener(Listener listener) {
+    public void removeListener(Listener listener) {
         listeners.remove(listener);
     }
 

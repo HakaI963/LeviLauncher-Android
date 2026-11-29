@@ -3,6 +3,7 @@ package org.levimc.launcher.ui.activities;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
@@ -37,7 +38,21 @@ public class VDisplayViewerActivity extends Activity {
 
     private VirtualDisplayManager manager;
     private FrameLayout stage;
+    private android.widget.ImageView preview;
     private boolean started;
+
+    private final VirtualDisplayManager.Listener frameListener = new VirtualDisplayManager.Listener() {
+        @Override
+        public void onVDisplayStateChanged() {
+        }
+
+        @Override
+        public void onVDisplayFrame(Bitmap frame) {
+            if (preview != null && frame != null) {
+                preview.setImageBitmap(frame);
+            }
+        }
+    };
 
     /** Builds the intent that hands a prepared Minecraft launch intent to the viewer. */
     public static Intent intentFor(Activity from, Intent launchIntent, String mode) {
@@ -58,44 +73,34 @@ public class VDisplayViewerActivity extends Activity {
         VirtualDisplayManager.Mode mode = modeName == null
                 ? manager.getMode() : VirtualDisplayManager.Mode.valueOf(modeName);
 
+        // The reference architecture only: a privileged virtual display whose frames are mirrored
+        // into a plain view. Nothing here invents a second window, a chrome bar or a surface handoff.
+        if (!manager.isPrivileged()) {
+            Log.i(TAG, "the privileged virtual display is not available, launching normally");
+            fallbackToNormalLaunch();
+            return;
+        }
+
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
-
         stage = new FrameLayout(this);
         root.addView(stage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        if (mode == VirtualDisplayManager.Mode.FLOATING) {
-            // Floating means "over other apps": the overlay is its own window, so this activity is
-            // only a short-lived launcher for it.
-            manager.attachOverlay(this);
-            stage.post(this::startHostedGame);
-            return;
-        }
-
-        View window = manager.createWindowView(this);
-        if (window != null) {
-            if (mode == VirtualDisplayManager.Mode.FULLSCREEN) {
-                stage.addView(window, new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            } else {
-                int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(80), dp(720));
-                int height = width * 9 / 16;
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height, Gravity.CENTER);
-                stage.addView(window, params);
-            }
-        } else {
-            Log.w(TAG, "no window host available, the game will stay on the virtual display only");
-        }
+        // Frames of the privileged display are delivered as bitmaps; show them in a plain view,
+        // exactly like the reference project's live preview. No overlay chrome, no second window.
+        preview = new android.widget.ImageView(this);
+        preview.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        stage.addView(preview, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        manager.addListener(frameListener);
 
         if (mode == VirtualDisplayManager.Mode.FULLSCREEN) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             hideSystemUi();
         }
 
-        // Layout must run once so the host's SurfaceView owns a real Surface before the display is
-        // created; only then can the game be started on it.
         stage.post(this::startHostedGame);
     }
 
@@ -114,6 +119,12 @@ public class VDisplayViewerActivity extends Activity {
             return;
         }
         Log.w(TAG, "hosted launch failed (" + error + "), falling back to a normal launch");
+        fallbackToNormalLaunch();
+    }
+
+    /** Plain upstream launch, used whenever the privileged display cannot be used. */
+    private void fallbackToNormalLaunch() {
+        Intent launchIntent = getIntent().getParcelableExtra(EXTRA_LAUNCH_INTENT);
         try {
             if (launchIntent != null) {
                 startActivity(launchIntent);
@@ -147,6 +158,7 @@ public class VDisplayViewerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        manager.removeListener(frameListener);
         manager.detachHost(this);
         super.onDestroy();
     }
