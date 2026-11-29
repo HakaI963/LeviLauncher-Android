@@ -1,11 +1,6 @@
 /* Ported from android-virtual-screen (c) lejw0925, PolyForm Noncommercial 1.0.0 — see third_party/android-virtual-screen/LICENSE. Noncommercial use only. */
 package org.levimc.launcher.core.vdscreen
 
-/** Placeholder descriptor: the live binder channel is not used in this build (frames are polled). */
-internal object LiveDisplayDescriptor {
-    const val DESCRIPTOR = "org.levimc.launcher.core.vdscreen.LiveDisplay"
-}
-
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
@@ -38,4 +33,9 @@ class LiveDisplayChannel(val handleId: String, private val remote: IBinder) {
         } finally { data.recycle(); reply.recycle() }
     }
     companion object { const val ATTACH=4; const val DETACH=5; const val MOTION=6; const val CANCEL=7; const val SETTLE=8 }
+}
+
+/** Placeholder descriptor: the live binder channel is not used in this build (frames are polled). */
+internal object LiveDisplayDescriptor {
+    const val DESCRIPTOR = "org.levimc.launcher.core.vdscreen.LiveDisplay"
 }
