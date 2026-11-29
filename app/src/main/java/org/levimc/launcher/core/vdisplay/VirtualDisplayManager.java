@@ -245,7 +245,7 @@ public final class VirtualDisplayManager {
     public int prepareGameDisplay() {
         try {
             Mode current = mode;
-            if (current == Mode.OFF || current == Mode.FULLSCREEN) return 0;
+            if (current == Mode.OFF) return 0;
             int existing = engine.getDisplayId();
             if (existing > 0) {
                 gameRequested = true;

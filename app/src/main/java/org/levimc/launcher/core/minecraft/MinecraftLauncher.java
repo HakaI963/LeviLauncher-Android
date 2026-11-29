@@ -222,35 +222,33 @@ public class MinecraftLauncher {
         // on a secondary display owned by the launcher instead of taking over the phone screen.
         // prepareGameDisplay() returns 0 for the normal fullscreen mode (or when hosting is not
         // possible), in which case the intent is started exactly like before.
-        int hostDisplayId = 0;
+        // Virtual display modes: the viewer owns the display surface and starts the game on it.
+        // OFF keeps the plain upstream launch.
+        org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode vdisplayMode = null;
         try {
-            hostDisplayId = org.levimc.launcher.core.vdisplay.VirtualDisplayManager
-                    .get(context).prepareGameDisplay();
+            vdisplayMode = org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(context).getMode();
         } catch (Throwable error) {
             Log.w(TAG, "Virtual display unavailable", error);
         }
-        trace.mark("Virtual display host display id=" + hostDisplayId);
-
-        // Hosting must never be able to block playing: if the display cannot be used we fall back
-        // to the normal fullscreen launch that upstream always did.
-        boolean hosted = false;
-        if (hostDisplayId > 0) {
-            String hostError = org.levimc.launcher.core.vdisplay.VDisplayHostLauncher
-                    .launch(activity, launchIntent, hostDisplayId);
-            hosted = hostError == null;
-            if (!hosted) {
-                trace.error("Launching on the virtual display failed", String.valueOf(hostError));
-                try {
-                    org.levimc.launcher.core.vdisplay.VirtualDisplayManager
-                            .get(context).releaseGameDisplay();
-                } catch (Throwable ignored) {
-                }
+        if (vdisplayMode != null
+                && vdisplayMode != org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.OFF) {
+            trace.mark("Starting the game on the virtual display (" + vdisplayMode + ")");
+            Intent viewer;
+            if (vdisplayMode == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW) {
+                viewer = new Intent(context, org.levimc.launcher.ui.activities.VDisplayActivity.class);
+                viewer.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_AUTOSTART, true);
+                viewer.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_LAUNCH_INTENT,
+                        launchIntent);
+            } else {
+                viewer = org.levimc.launcher.ui.activities.VDisplayViewerActivity
+                        .intentFor(activity, launchIntent, vdisplayMode.name());
             }
+            activity.startActivity(viewer);
+            activity.overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+            return;
         }
-        trace.mark(hosted ? "Game started on the virtual display" : "Game started fullscreen");
-        if (!hosted) {
-            activity.startActivity(launchIntent);
-        }
+        trace.mark("Starting the game fullscreen");
+        activity.startActivity(launchIntent);
         activity.overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
         trace.mark("MinecraftLoadingActivity startActivity called");
     }

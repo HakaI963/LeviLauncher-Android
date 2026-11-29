@@ -12,8 +12,22 @@
     android:paddingBottom="12dp"
     android:scrollbars="none">
 
-    <include
-        layout="@layout/view_vdisplay_settings"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <include
+            layout="@layout/view_vdisplay_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <!-- Fixed small Minecraft window for the "Small window" presentation. -->
+        <FrameLayout
+            android:id="@+id/vdisplay_stage"
+            android:layout_width="match_parent"
+            android:layout_height="260dp"
+            android:layout_marginTop="10dp"
+            android:visibility="gone" />
+    </LinearLayout>
 </ScrollView>

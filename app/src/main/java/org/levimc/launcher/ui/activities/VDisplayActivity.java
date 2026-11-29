@@ -15,6 +15,12 @@ import org.levimc.launcher.core.vdisplay.VDisplaySettingsBinder;
  */
 public class VDisplayActivity extends BaseActivity {
 
+    /** Set by the launcher when Play is pressed in "small window" mode. */
+    public static final String EXTRA_AUTOSTART = "levi.vdisplay.autostart";
+    public static final String EXTRA_LAUNCH_INTENT = "levi.vdisplay.launch_intent";
+
+    private boolean started;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -23,6 +29,37 @@ public class VDisplayActivity extends BaseActivity {
         if (card != null) {
             VDisplaySettingsBinder.bind(this, card);
         }
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_AUTOSTART, false)) {
+            startSmallWindow();
+        }
+    }
+
+    /** Docks the running game under the presentation options, then starts it on the display. */
+    private void startSmallWindow() {
+        if (started) return;
+        started = true;
+        android.widget.FrameLayout stage = findViewById(R.id.vdisplay_stage);
+        org.levimc.launcher.core.vdisplay.VirtualDisplayManager manager =
+                org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(this);
+        if (stage == null) return;
+        android.view.View window = manager.createWindowView(this);
+        if (window != null) {
+            stage.removeAllViews();
+            stage.addView(window, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            stage.setVisibility(android.view.View.VISIBLE);
+        }
+        stage.post(() -> {
+            android.content.Intent launchIntent = getIntent().getParcelableExtra(EXTRA_LAUNCH_INTENT);
+            int displayId = manager.prepareGameDisplay();
+            String error = displayId > 0
+                    ? org.levimc.launcher.core.vdisplay.VDisplayHostLauncher.launch(this, launchIntent, displayId)
+                    : "NO_VIRTUAL_DISPLAY";
+            if (error != null) {
+                android.util.Log.w("VDisplayActivity", "small window launch failed: " + error);
+            }
+        });
     }
 
     @Override

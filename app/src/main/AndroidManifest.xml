@@ -512,6 +512,15 @@
 
         <!-- MCP server details screen (endpoint, token, port, tools, live log). -->
         <activity
+            android:name="org.levimc.launcher.ui.activities.VDisplayViewerActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="fontScale|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
+            android:theme="@style/AppFullScreenTheme"
+            tools:ignore="DiscouragedApi" />
+
+        <activity
             android:name="org.levimc.launcher.ui.activities.VDisplayActivity"
             android:exported="false"
             android:label="@string/vdisplay_screen_title"
