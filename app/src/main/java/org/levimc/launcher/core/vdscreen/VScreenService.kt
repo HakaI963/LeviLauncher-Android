@@ -44,7 +44,18 @@ class VScreenService : Service() {
         const val EXTRA_DPI = "levi.vdscreen.dpi"
 
         /** Shared with the Display page; the page never owns the engine. */
-        val listeners = CopyOnWriteArrayList<Listener>()
+        @JvmStatic
+        val listeners: CopyOnWriteArrayList<Listener> = CopyOnWriteArrayList()
+
+        @JvmStatic
+        fun addListener(listener: Listener) {
+            listeners.add(listener)
+        }
+
+        @JvmStatic
+        fun removeListener(listener: Listener) {
+            listeners.remove(listener)
+        }
 
         @Volatile
         private var runningClient: VScreenClient? = null
@@ -69,6 +80,7 @@ class VScreenService : Service() {
         var errorCode: String? = null
             private set
 
+        @JvmStatic
         fun start(context: Context, launchIntent: Intent?, width: Int, height: Int, dpi: Int) {
             val intent = Intent(context, VScreenService::class.java).apply {
                 if (launchIntent != null) putExtra(EXTRA_LAUNCH_INTENT, launchIntent)
@@ -102,6 +114,7 @@ class VScreenService : Service() {
         @JvmStatic
         fun currentError(): String? = errorCode
 
+        @JvmStatic
         fun stop(context: Context) {
             context.stopService(Intent(context, VScreenService::class.java))
         }

@@ -114,7 +114,7 @@ public class VDisplayActivity extends BaseActivity {
                     }
                 }
             };
-            VScreenService.listeners.add(listener);
+            VScreenService.addListener(listener);
         }
         Bitmap frame = VScreenService.currentFrame();
         if (frame != null) {
@@ -132,7 +132,7 @@ public class VDisplayActivity extends BaseActivity {
 
     private void detach() {
         if (listener != null) {
-            VScreenService.listeners.remove(listener);
+            VScreenService.removeListener(listener);
         }
     }
 
