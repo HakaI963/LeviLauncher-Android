@@ -109,6 +109,8 @@
                     android:id="@+id/nav_tab_vdisplay"
                     style="@style/Widget.Levi.NavbarItem"
                     android:drawableStart="@drawable/ic_nav_display"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
                     android:text="@string/nav_vdisplay" />
 
                 <TextView
