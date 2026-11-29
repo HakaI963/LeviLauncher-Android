@@ -50,19 +50,22 @@ public final class VDisplayHostLauncher {
         if (host == null || launchIntent == null || displayId <= 0) {
             return "INVALID_ARGUMENTS";
         }
+        // Preferred: start it ourselves on the display we own. This keeps the launch inside the
+        // normal intent flow (extras, trace, prepared runtime), which the privileged `am start`
+        // route cannot carry perfectly.
+        String direct = launchWithOptions(host, launchIntent, displayId);
+        if (direct == null) {
+            Log.i(TAG, "hosted game started with ActivityOptions");
+            return null;
+        }
+        Log.w(TAG, "direct launch refused (" + direct + "), trying the privileged launcher");
         String privileged = launchThroughRoot(host.getApplicationContext(), launchIntent, displayId);
         if (privileged == null) {
             Log.i(TAG, "hosted game started through the privileged launcher");
             return null;
         }
         Log.w(TAG, "privileged launch unavailable: " + privileged);
-        String direct = launchWithOptions(host, launchIntent, displayId);
-        if (direct == null) {
-            Log.i(TAG, "hosted game started with ActivityOptions");
-            return null;
-        }
-        Log.w(TAG, "direct launch unavailable: " + direct);
-        return privileged.equals("ROOT_UNAVAILABLE") ? direct : privileged;
+        return direct;
     }
 
     /**
