@@ -49,7 +49,7 @@ class VScreenClient(private val context: Context) {
 
     /** Starts the helper; returns false when root is unavailable or denied. */
     fun start(): Boolean {
-        if (isRunning) return true
+        if (isRunning()) return true
         return try {
             val apk = context.applicationInfo.sourceDir
             val command = "CLASSPATH=$apk app_process /system/bin $MAIN_CLASS"
@@ -138,7 +138,7 @@ class VScreenClient(private val context: Context) {
     /** Closes the display in the helper and shuts the helper down. */
     fun stop() {
         try {
-            if (isRunning) {
+            if (isRunning()) {
                 call(JSONObject().put("action", "close"), 5000)
             }
         } catch (ignored: Throwable) {

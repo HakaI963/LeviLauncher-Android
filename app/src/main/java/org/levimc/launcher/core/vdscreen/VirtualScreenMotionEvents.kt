@@ -1,3 +1,4 @@
+/* Ported from android-virtual-screen (c) lejw0925, PolyForm Noncommercial 1.0.0 — see third_party/android-virtual-screen/LICENSE. Noncommercial use only. */
 package org.levimc.launcher.core.vdscreen
 
 import android.graphics.Matrix
