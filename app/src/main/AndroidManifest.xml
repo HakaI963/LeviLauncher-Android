@@ -510,6 +510,16 @@
                 android:value="Hosts the Minecraft virtual display while the launcher is in the background" />
         </service>
 
+        <!-- Owns the privileged virtual display so it survives page and tab changes. -->
+        <service
+            android:name="org.levimc.launcher.core.vdscreen.VScreenService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the Minecraft virtual display the user asked for" />
+        </service>
+
         <!-- MCP server details screen (endpoint, token, port, tools, live log). -->
         <activity
             android:name="org.levimc.launcher.ui.activities.VDisplayViewerActivity"

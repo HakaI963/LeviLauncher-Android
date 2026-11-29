@@ -69,6 +69,17 @@ public final class VDisplayHostLauncher {
     }
 
     /**
+     * Root-only variant for callers that have no Activity (a service): the privileged launcher
+     * starts the game itself, so no Activity is needed.
+     */
+    public static String launch(Context context, Intent launchIntent, int displayId, String unusedTag) {
+        if (context == null || launchIntent == null || displayId <= 0) {
+            return "INVALID_ARGUMENTS";
+        }
+        return launchThroughRoot(context, launchIntent, displayId);
+    }
+
+    /**
      * Root path: {@code am start --display N -n <activity> --es launch_file <path>}.
      * Returns null on success, or an error code.
      */

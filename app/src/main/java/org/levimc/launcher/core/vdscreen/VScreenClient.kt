@@ -43,6 +43,12 @@ class VScreenClient(private val context: Context) {
     @Volatile
     private var handleId: String = ""
 
+    @Volatile
+    private var lastCode: String? = null
+
+    /** Code of the last failed reply, or null. */
+    fun lastErrorCode(): String? = lastCode
+
     /** True while the helper is alive (Java-friendly accessor). */
     fun isRunning(): Boolean = socket?.isConnected == true
 
@@ -94,6 +100,7 @@ class VScreenClient(private val context: Context) {
                         continue
                     }
                     val reply = JSONObject(line.substring(RESULT_PREFIX.length))
+                    lastCode = if (reply.optBoolean("ok")) null else reply.optString("code", "HELPER_ERROR")
                     Log.i(TAG, "reply: " + reply.toString().take(300))
                     reply
                 }
