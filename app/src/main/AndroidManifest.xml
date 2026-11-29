@@ -491,11 +491,11 @@
             android:launchMode="standard"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/AppFullScreenTheme"
-            tools:ignore="DiscouragedApi">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="preloader" />
-        </activity>
+            tools:ignore="DiscouragedApi" />
+        <!-- The preloader is loaded explicitly by ModManager at the moment the runtime is prepared
+             (upstream behaviour). Declaring android.app.lib_name here made the linker load it at
+             process creation instead, which broke the gxcore bootstrap in the isolated :game
+             process and aborted every launch. -->
 
         <!-- In-game bridge: lives in the :game process, bound by the launcher and the MCP server. -->
         <service

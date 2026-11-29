@@ -35,7 +35,8 @@ object NativeBridgeHelper {
                     System.loadLibrary("gxcore")
                     gxcoreLoaded = true
                     true
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
+                    android.util.Log.e("NativeBridgeHelper", "gxcore could not be loaded", error)
                     false
                 }
             }
@@ -66,7 +67,8 @@ object NativeBridgeHelper {
         return try {
             nativeBootstrapGxCore()
             true
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            android.util.Log.e("NativeBridgeHelper", "gxcore bootstrap threw", error)
             false
         }
     }
