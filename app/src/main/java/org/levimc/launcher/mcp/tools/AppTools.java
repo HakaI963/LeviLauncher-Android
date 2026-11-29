@@ -130,7 +130,11 @@ public final class AppTools {
 
             JSONObject device = new JSONObject();
             McpJson.put(device, "sdk", Build.VERSION.SDK_INT);
-            McpJson.put(device, "supported_abis", new org.json.JSONArray(Build.SUPPORTED_ABIS));
+            org.json.JSONArray abis = new org.json.JSONArray();
+            for (String abi : Build.SUPPORTED_ABIS) {
+                abis.put(abi);
+            }
+            McpJson.put(device, "supported_abis", abis);
             McpJson.put(json, "device", device);
             return json;
         }
