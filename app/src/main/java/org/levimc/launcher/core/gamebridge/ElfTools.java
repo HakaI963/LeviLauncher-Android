@@ -658,7 +658,12 @@ public final class ElfTools {
             return "";
         }
         byte[] buffer = new byte[size];
-        int filled = readFully(raf, start, buffer, 0, size);
+        int filled;
+        try {
+            filled = readFully(raf, start, buffer, 0, size);
+        } catch (java.io.IOException failure) {
+            return "";
+        }
         StringBuilder sb = new StringBuilder(filled * 3);
         for (int i = 0; i < filled; i++) {
             if (i > 0) {
