@@ -18,9 +18,11 @@ internal class ShellTextInput(private val displayId: Int) {
         require(text.length <= 20_000 && '\u0000' !in text) { "INVALID_TEXT" }
         val apk = sourceApk
         val quotedApk = "'" + apk.replace("'", "'\\''") + "'"
-        val mode = detectSuCommandMode(uid = "2000", timeoutMillis = 5000)
-        val process = ProcessBuilder(*mode.arguments(
-            "CLASSPATH=$quotedApk app_process /system/bin ${ShellTextInput::class.java.name}", uid = "2000"))
+        // The reference project probed several su call forms here; this build uses the one our
+        // device accepts, the same "su -c" form the display helper is started with.
+        val process = ProcessBuilder(
+            "/system/bin/su", "2000", "sh", "-c",
+            "CLASSPATH=$quotedApk app_process /system/bin ${ShellTextInput::class.java.name}")
             .redirectErrorStream(true).start()
         try {
             process.outputStream.bufferedWriter().use { input ->

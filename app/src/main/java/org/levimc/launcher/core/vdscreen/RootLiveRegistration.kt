@@ -8,7 +8,7 @@ package org.levimc.launcher.core.vdscreen
  * into its own {@code ImageReader} and the app polls JPEG frames instead, so no binder registration
  * is needed. Kept so the ported command entry point stays unchanged.
  */
-class RootLiveRegistration(engine: PrivilegedDisplayEngine, request: org.json.JSONObject) : AutoCloseable {
+internal class RootLiveRegistration(engine: PrivilegedDisplayEngine, request: org.json.JSONObject) : AutoCloseable {
     override fun close() {
         // Nothing to release without the live channel.
     }
