@@ -222,28 +222,20 @@ public class MinecraftLauncher {
         // on a secondary display owned by the launcher instead of taking over the phone screen.
         // prepareGameDisplay() returns 0 for the normal fullscreen mode (or when hosting is not
         // possible), in which case the intent is started exactly like before.
-        // Virtual display modes: the viewer owns the display surface and starts the game on it.
-        // OFF keeps the plain upstream launch.
+        // Virtual display: one presentation only — a fixed small window docked on the Display page.
         org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode vdisplayMode = null;
         try {
-            vdisplayMode = org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(context).getMode();
+            vdisplayMode = org.levimc.launcher.core.vdisplay.VirtualDisplayManager
+                    .normalize(org.levimc.launcher.core.vdisplay.VirtualDisplayManager.get(context).getMode());
         } catch (Throwable error) {
             Log.w(TAG, "Virtual display unavailable", error);
         }
-        if (vdisplayMode != null
-                && vdisplayMode != org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.OFF) {
-            trace.mark("Starting the game on the virtual display (" + vdisplayMode + ")");
-            Intent viewer;
-            if (vdisplayMode == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW) {
-                viewer = new Intent(context, org.levimc.launcher.ui.activities.VDisplayActivity.class);
-                viewer.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_AUTOSTART, true);
-                viewer.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_LAUNCH_INTENT,
-                        launchIntent);
-            } else {
-                viewer = org.levimc.launcher.ui.activities.VDisplayViewerActivity
-                        .intentFor(activity, launchIntent, vdisplayMode.name());
-            }
-            activity.startActivity(viewer);
+        if (vdisplayMode == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW) {
+            trace.mark("Starting the game in the docked virtual display window");
+            Intent display = new Intent(context, org.levimc.launcher.ui.activities.VDisplayActivity.class);
+            display.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_AUTOSTART, true);
+            display.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_LAUNCH_INTENT, launchIntent);
+            activity.startActivity(display);
             activity.overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
             return;
         }

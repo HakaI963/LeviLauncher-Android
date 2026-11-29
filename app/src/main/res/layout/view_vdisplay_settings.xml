@@ -32,28 +32,7 @@
 
         <View style="@style/settings_Divider" />
 
-        <!-- Presentation: fullscreen, small window inside the launcher, or floating window -->
-        <LinearLayout
-            style="@style/settings_Row"
-            android:paddingBottom="4dp">
-
-            <LinearLayout style="@style/settings_RowText">
-
-                <TextView
-                    style="@style/settings_RowTitle"
-                    android:text="@string/vdisplay_mode_title" />
-
-                <TextView
-                    style="@style/settings_RowDesc"
-                    android:text="@string/vdisplay_mode_desc" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <org.levimc.launcher.ui.widget.SegmentedControl
-            android:id="@+id/vdisplay_mode_tabs"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:layout_marginBottom="10dp" />
+        <!-- One presentation only: a fixed small window docked on this page. -->
 
         <View style="@style/settings_Divider" />
 

@@ -13,7 +13,6 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import org.levimc.launcher.R;
-import org.levimc.launcher.ui.widget.SegmentedControl;
 
 /**
  * Wires the virtual display settings card ({@code R.layout.view_vdisplay_settings}).
@@ -34,18 +33,11 @@ public final class VDisplaySettingsBinder {
         manager.attachHost(activity);
 
         SwitchMaterial toggle = root.findViewById(R.id.switch_vdisplay);
-        SegmentedControl tabs = root.findViewById(R.id.vdisplay_mode_tabs);
         TextView status = root.findViewById(R.id.vdisplay_status);
         TextView rootStatus = root.findViewById(R.id.vdisplay_root_status);
 
-        if (tabs != null) {
-            tabs.setItems(
-                    activity.getString(R.string.vdisplay_mode_fullscreen),
-                    activity.getString(R.string.vdisplay_mode_window),
-                    activity.getString(R.string.vdisplay_mode_floating));
-        }
 
-        Runnable refresh = () -> refresh(activity, manager, toggle, tabs, status, rootStatus);
+        Runnable refresh = () -> refresh(activity, manager, toggle, status, rootStatus);
 
         if (toggle != null) {
             toggle.setOnCheckedChangeListener((button, checked) -> {
@@ -58,31 +50,6 @@ public final class VDisplaySettingsBinder {
                 refresh.run();
             });
         }
-
-        if (tabs != null) {
-            tabs.setOnSegmentSelectedListener(index -> {
-                VirtualDisplayManager.Mode next;
-                switch (index) {
-                    case 0:
-                        next = VirtualDisplayManager.Mode.FULLSCREEN;
-                        break;
-                    case 2:
-                        next = VirtualDisplayManager.Mode.FLOATING;
-                        break;
-                    case 1:
-                    default:
-                        next = VirtualDisplayManager.Mode.WINDOW;
-                        break;
-                }
-                if (next == VirtualDisplayManager.Mode.FLOATING && !manager.canDrawOverlays()) {
-                    Toast.makeText(activity, R.string.vdisplay_overlay_permission_hint, Toast.LENGTH_LONG).show();
-                    requestOverlayPermission(activity);
-                }
-                manager.setMode(next);
-                refresh.run();
-            });
-        }
-
 
         if (rootStatus != null) {
             rootStatus.setClickable(true);
@@ -121,27 +88,11 @@ public final class VDisplaySettingsBinder {
     }
 
     private static void refresh(Activity activity, VirtualDisplayManager manager, SwitchMaterial toggle,
-                                SegmentedControl tabs, TextView status, TextView rootStatus) {
+                                TextView status, TextView rootStatus) {
         VirtualDisplayManager.Mode mode = manager.getMode();
         if (toggle != null) {
             boolean checked = mode != VirtualDisplayManager.Mode.OFF;
             if (toggle.isChecked() != checked) toggle.setChecked(checked);
-        }
-        if (tabs != null) {
-            int index;
-            switch (mode) {
-                case FULLSCREEN:
-                    index = 0;
-                    break;
-                case FLOATING:
-                    index = 2;
-                    break;
-                case WINDOW:
-                default:
-                    index = 1;
-                    break;
-            }
-            if (tabs.getSelectedIndex() != index) tabs.setSelectedIndex(index, false);
         }
         if (status != null) {
             String error = manager.getLastError();

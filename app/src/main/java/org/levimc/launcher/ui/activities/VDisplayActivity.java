@@ -20,6 +20,37 @@ public class VDisplayActivity extends BaseActivity {
     public static final String EXTRA_LAUNCH_INTENT = "levi.vdisplay.launch_intent";
 
     private boolean started;
+    private volatile boolean frameSeen;
+
+    private final org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Listener frameListener =
+            new org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Listener() {
+                @Override
+                public void onVDisplayStateChanged() {
+                }
+
+                @Override
+                public void onVDisplayFrame(android.graphics.Bitmap frame) {
+                    frameSeen = frame != null;
+                }
+            };
+
+    /** Launches the game the normal way and leaves the virtual display behind. */
+    private void fallback(org.levimc.launcher.core.vdisplay.VirtualDisplayManager manager,
+                          android.content.Intent launchIntent) {
+        try {
+            manager.removeListener(frameListener);
+            manager.releaseGameDisplay();
+        } catch (Throwable ignored) {
+        }
+        if (launchIntent != null) {
+            try {
+                startActivity(launchIntent);
+            } catch (Throwable error) {
+                android.util.Log.w("VDisplayActivity", "fallback launch failed", error);
+            }
+        }
+        finish();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,15 +81,27 @@ public class VDisplayActivity extends BaseActivity {
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             stage.setVisibility(android.view.View.VISIBLE);
         }
+        final android.content.Intent launchIntent = getIntent().getParcelableExtra(EXTRA_LAUNCH_INTENT);
+        // Watchdog: if the virtual display never produces a frame, the game would be invisible.
+        // In that case launch it normally so it always opens.
+        frameSeen = false;
+        manager.addListener(frameListener);
         stage.post(() -> {
-            android.content.Intent launchIntent = getIntent().getParcelableExtra(EXTRA_LAUNCH_INTENT);
             int displayId = manager.prepareGameDisplay();
             String error = displayId > 0
                     ? org.levimc.launcher.core.vdisplay.VDisplayHostLauncher.launch(this, launchIntent, displayId)
                     : "NO_VIRTUAL_DISPLAY";
             if (error != null) {
                 android.util.Log.w("VDisplayActivity", "small window launch failed: " + error);
+                fallback(manager, launchIntent);
+                return;
             }
+            stage.postDelayed(() -> {
+                if (!frameSeen) {
+                    android.util.Log.w("VDisplayActivity", "no frames from the virtual display, launching normally");
+                    fallback(manager, launchIntent);
+                }
+            }, 9000L);
         });
     }
 

@@ -171,6 +171,12 @@ public final class VirtualDisplayManager {
     }
 
     /** Persisted presentation mode. */
+    /** Fullscreen and floating presentations are retired: they collapse into the small window. */
+    public static Mode normalize(Mode mode) {
+        if (mode == Mode.FULLSCREEN || mode == Mode.FLOATING) return Mode.WINDOW;
+        return mode;
+    }
+
     public Mode getMode() {
         return mode;
     }
