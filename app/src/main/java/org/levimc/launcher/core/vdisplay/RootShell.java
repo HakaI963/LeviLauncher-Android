@@ -18,6 +18,9 @@ final class RootShell {
     private static final String[] SU_PATHS = {
             "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
             "/system/sbin/su", "/vendor/bin/su", "/debug_ramdisk/su", "/data/local/bin/su",
+            // KernelSU / APatch / Magisk shims
+            "/data/adb/ksu/bin/su", "/data/adb/ksud", "/data/adb/ap/bin/su",
+            "/data/adb/magisk/su", "/system/bin/ksu", "/system/bin/magisk",
     };
     private static final long PROBE_TTL_MS = 60_000L;
 

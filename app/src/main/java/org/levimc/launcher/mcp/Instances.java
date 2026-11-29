@@ -124,6 +124,11 @@ public final class Instances {
 
     /** PID of {@code <package>:game}, or -1 when the process is not running. */
     public static int gamePid(Context context) {
+        // A bound bridge service alone keeps the ":game" process alive, so process existence is not
+        // evidence that Minecraft is running. Only the game itself may claim that.
+        if (!org.levimc.launcher.core.minecraft.GameRuntimeState.isRunning()) {
+            return -1;
+        }
         try {
             ActivityManager activityManager =
                     (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);

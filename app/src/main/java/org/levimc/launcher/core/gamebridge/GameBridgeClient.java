@@ -198,9 +198,19 @@ public final class GameBridgeClient implements GameBridge {
         ensureBound();
     }
 
-    /** Binds to the game service unless a connection already exists and no retry is pending. */
+    /**
+     * Binds to the game service unless a connection already exists and no retry is pending.
+     *
+     * <p>Binding a {@code android:process=":game"} service starts that process, so binding eagerly
+     * would leave a permanent Minecraft process behind before the player ever presses Play, and
+     * every "is the game running" check would answer yes. Only bind once the game runtime has
+     * announced that it started.
+     */
     private void ensureBound() {
         if (appContext == null) {
+            return;
+        }
+        if (!org.levimc.launcher.core.minecraft.GameRuntimeState.isRunning()) {
             return;
         }
         synchronized (lock) {
