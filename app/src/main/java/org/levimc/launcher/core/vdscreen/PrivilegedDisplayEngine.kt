@@ -198,7 +198,7 @@ internal class PrivilegedDisplayEngine : AutoCloseable {
         // The built-in diagnostic has no launcher entry and immediately exits on
         // the phone display. All other owner-package activities remain blocked.
         val diagnostic = target.packageName == org.levimc.launcher.BuildConfig.APPLICATION_ID &&
-            target.className == org.levimc.launcher.ui.BackendProbeActivity::class.java.name
+            target.className == org.levimc.launcher.ui.activities.MainActivity::class.java.name
         require(target.packageName != request.optString("ownerPackage") || diagnostic) { "APP_NOT_LAUNCHABLE" }
         require(info.enabled && info.exported) { "APP_NOT_LAUNCHABLE" }
         // Non-resizeable activities still launch on a secondary display; the window

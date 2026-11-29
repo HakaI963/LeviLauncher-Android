@@ -1,6 +1,11 @@
 /* Ported from android-virtual-screen (c) lejw0925, PolyForm Noncommercial 1.0.0 — see third_party/android-virtual-screen/LICENSE. Noncommercial use only. */
 package org.levimc.launcher.core.vdscreen
 
+/** Placeholder descriptor: the live binder channel is not used in this build (frames are polled). */
+internal object LiveDisplayDescriptor {
+    const val DESCRIPTOR = "org.levimc.launcher.core.vdscreen.LiveDisplay"
+}
+
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
@@ -26,7 +31,7 @@ class LiveDisplayChannel(val handleId: String, private val remote: IBinder) {
     private fun <T> invoke(code: Int, request: JSONObject, extra: (Parcel) -> Unit = {}, read: (Parcel) -> T): T {
         val data=Parcel.obtain(); val reply=Parcel.obtain()
         try {
-            data.writeInterfaceToken(ShizukuDisplayService.DESCRIPTOR)
+            data.writeInterfaceToken(LiveDisplayDescriptor.DESCRIPTOR)
             data.writeString(request.put("handleId",handleId).toString()); extra(data)
             check(remote.transact(code,data,reply,0)) { "DISPLAY_BRIDGE_UNAVAILABLE" }
             reply.readException(); return read(reply)
