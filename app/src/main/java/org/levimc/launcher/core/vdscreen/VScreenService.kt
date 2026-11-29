@@ -194,6 +194,8 @@ class VScreenService : Service() {
                         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         if (bitmap != null) {
                             lastFrame = bitmap
+                            getSharedPreferences("vdscreen", MODE_PRIVATE).edit()
+                                .putBoolean("frames_ok", true).apply()
                             lastWidth = frame.optInt("width", bitmap.width)
                             lastHeight = frame.optInt("height", bitmap.height)
                             state = "running"

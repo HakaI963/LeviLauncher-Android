@@ -230,7 +230,10 @@ public class MinecraftLauncher {
         } catch (Throwable error) {
             Log.w(TAG, "Virtual display unavailable", error);
         }
-        if (vdisplayMode == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW) {
+        boolean vdscreenProven = context.getSharedPreferences("vdscreen", android.content.Context.MODE_PRIVATE)
+                .getBoolean("frames_ok", false);
+        if (vdisplayMode == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW
+                && vdscreenProven) {
             trace.mark("Starting the game in the docked virtual display window");
             Intent display = new Intent(context, org.levimc.launcher.ui.activities.VDisplayActivity.class);
             display.putExtra(org.levimc.launcher.ui.activities.VDisplayActivity.EXTRA_AUTOSTART, true);

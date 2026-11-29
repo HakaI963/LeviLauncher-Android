@@ -79,7 +79,7 @@ public class VDisplayActivity extends BaseActivity {
         stage.removeAllViews();
         stage.addView(preview, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        stage.setVisibility(View.VISIBLE);
+        stage.setVisibility(VScreenService.currentFrame() != null ? View.VISIBLE : View.GONE);
         status = findViewById(R.id.vdisplay_status);
     }
 
@@ -102,6 +102,9 @@ public class VDisplayActivity extends BaseActivity {
                     displayWidth = width;
                     displayHeight = height;
                     if (preview != null) preview.setImageBitmap(bitmap);
+                    androidx.fragment.app.FragmentActivity ignored = null;
+                    View stage = findViewById(R.id.vdisplay_stage);
+                    if (stage != null) stage.setVisibility(View.VISIBLE);
                 }
 
                 @Override
