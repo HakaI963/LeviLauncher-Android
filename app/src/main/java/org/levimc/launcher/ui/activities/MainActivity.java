@@ -409,7 +409,7 @@ public class MainActivity extends BaseActivity {
      */
     private void showDockedGameWindow(org.levimc.launcher.core.vdisplay.VirtualDisplayManager vdisplay) {
         android.view.View host = findViewById(R.id.vdisplay_host);
-        android.view.View mainCard = binding == null ? null : binding.mainCard;
+        android.view.View mainCard = findViewById(R.id.main_card);
         if (host == null) return;
         boolean docked = vdisplay != null
                 && vdisplay.getMode() == org.levimc.launcher.core.vdisplay.VirtualDisplayManager.Mode.WINDOW
