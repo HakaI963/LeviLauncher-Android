@@ -5,12 +5,9 @@ import io.ktor.server.application.*
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
-import io.ktor.server.engine.serverConfig
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 
@@ -37,24 +34,40 @@ class McpHttpHost(
         ServerSocket().use { probe ->
             probe.bind(InetSocketAddress(bindHost, port))
         }
-        val config = serverConfig {
-            module { mcpModule() }
-        }
-        val created = embeddedServer(CIO, config) {
-            connector {
-                this.host = bindHost
-                this.port = port
-            }
-        }
+        val created = embeddedServer(CIO, port = port, host = bindHost) { mcpModule() }
         try {
             created.start(wait = false)
-            runBlocking { withTimeout(5000) { created.engine.resolvedConnectors() } }
+            awaitAccepting()
         } catch (error: Throwable) {
             runCatching { created.stop(0L, 200L) }
             throw error
         }
         engine = created
         started = true
+    }
+
+    /**
+     * The CIO connector binds asynchronously; wait until the socket really accepts a connection so
+     * callers learn about a failed bind here instead of on the first MCP request.
+     */
+    private fun awaitAccepting() {
+        val probeHost = if (bindHost == "0.0.0.0") "127.0.0.1" else bindHost
+        val deadline = System.currentTimeMillis() + 5000L
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress(probeHost, port), 250)
+                }
+                return
+            } catch (error: Throwable) {
+                try {
+                    Thread.sleep(50L)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return
+                }
+            }
+        }
     }
 
     /** Stops the listener; safe to call more than once. */

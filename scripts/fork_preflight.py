@@ -447,7 +447,7 @@ def check_vdisplay_licences() -> None:
             "third_party/android-virtual-screen/ is not present; skipping its "
             "licence header check."
         )
-    for root in (SRC, MAIN / "cpp"):
+    for root in (SRC, MAIN / "cpp", MAIN / "res"):
         if not root.is_dir():
             continue
         for path in sorted(root.rglob("*")):

@@ -1,54 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Manifest entries for the virtual display ("virtual screen") feature.
+  Documentation, not build input: this file lives in docs/ and is never merged into
+  the APK. Everything below is already applied in app/src/main/AndroidManifest.xml.
 
-  app/src/main/AndroidManifest.xml is owned by the Lead, so this file is the exact snippet to
-  apply by hand. Nothing else in the feature needs a manifest change: there is no activity, no
-  provider and no bound service.
+  Ported from android-virtual-screen (c) lejw0925, PolyForm Noncommercial 1.0.0 - see
+  third_party/android-virtual-screen/LICENSE and docs/VIRTUAL_DISPLAY.md. Noncommercial
+  use only.
+
+  The foreground service keeps the launcher process (and a hosted virtual display)
+  alive while the launcher is in the background. Update this file together with the
+  manifest when either entry changes.
 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-<!--
-  1) Permissions.
+    <!-- Long-running host of the virtual display. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Floating window presentation (display over other apps). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-  All three are ALREADY present in app/src/main/AndroidManifest.xml today
-  (SYSTEM_ALERT_WINDOW line 36, FOREGROUND_SERVICE line 37, FOREGROUND_SERVICE_SPECIAL_USE line 38),
-  and WAKE_LOCK is on line 33, so no permission change is needed. Add them only if that block is
-  ever rewritten:
+    <application>
 
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-  <uses-permission android:name="android.permission.WAKE_LOCK" />
--->
+        <!--
+          Service used by org.levimc.launcher.core.vdisplay.VDisplayKeepAliveService.
+          Not exported: it is started and stopped by the launcher itself.
+        -->
+        <service
+            android:name="org.levimc.launcher.core.vdisplay.VDisplayKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hosts the Minecraft virtual display while the launcher is in the background" />
+        </service>
 
-<!--
-  2) The keep-alive service. Add as a direct child of <application>, next to the other <service>
-     entries (for example right after org.levimc.launcher.core.news.LauncherNewsMessagingService).
+    </application>
 
-     - foregroundServiceType="specialUse" matches ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-       which VDisplayKeepAliveService passes to startForeground() on Android 14+.
-     - exported="false": only the launcher itself starts it.
-     - stopWithTask="false": the launcher must survive the task being swiped away, which is the
-       whole point of the service.
--->
-<service
-    android:name="org.levimc.launcher.core.vdisplay.VDisplayKeepAliveService"
-    android:exported="false"
-    android:foregroundServiceType="specialUse"
-    android:stopWithTask="false">
-    <property
-        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="Keeps the launcher process and the running game's virtual display alive while LeviLauncher is in the background." />
-</service>
-
-<!--
-  Notes for the reviewer
-  ----------------------
-  * API 34+ requires the <property> element above for specialUse services; on older releases the
-    platform ignores it.
-  * No <activity> is added: the game keeps using MinecraftLoadingActivity / MinecraftActivity in
-    the :game process, launched on the virtual display with ActivityOptions.setLaunchDisplayId().
-  * If the Lead prefers a separate foreground service type, FOREGROUND_SERVICE_MEDIA_PROJECTION
-    would also fit, but the feature does not capture the phone's own screen, so specialUse is the
-    honest description.
--->
+</manifest>

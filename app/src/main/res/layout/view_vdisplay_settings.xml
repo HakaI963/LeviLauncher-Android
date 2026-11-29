@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from android-virtual-screen (c) lejw0925, PolyForm Noncommercial 1.0.0 -
+     see third_party/android-virtual-screen/LICENSE. Noncommercial use only. -->
 <!-- Virtual display (virtual screen) settings card.
      Included by SettingsActivity; all wiring lives in
      org.levimc.launcher.core.vdisplay.VDisplaySettingsBinder.bind(activity, root). -->
