@@ -91,16 +91,16 @@ class VScreenService : Service() {
 
         /** Latest captured frame, for a page that re-attaches. */
         @JvmStatic
-        fun getLastFrame(): Bitmap? = lastFrame
+        fun currentFrame(): Bitmap? = lastFrame
 
         @JvmStatic
-        fun getLastWidth(): Int = lastWidth
+        fun currentWidth(): Int = lastWidth
 
         @JvmStatic
-        fun getLastHeight(): Int = lastHeight
+        fun currentHeight(): Int = lastHeight
 
         @JvmStatic
-        fun getErrorCode(): String? = errorCode
+        fun currentError(): String? = errorCode
 
         fun stop(context: Context) {
             context.stopService(Intent(context, VScreenService::class.java))

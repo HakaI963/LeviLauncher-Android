@@ -116,13 +116,13 @@ public class VDisplayActivity extends BaseActivity {
             };
             VScreenService.listeners.add(listener);
         }
-        Bitmap frame = VScreenService.getLastFrame();
+        Bitmap frame = VScreenService.currentFrame();
         if (frame != null) {
-            displayWidth = VScreenService.getLastWidth();
-            displayHeight = VScreenService.getLastHeight();
+            displayWidth = VScreenService.currentWidth();
+            displayHeight = VScreenService.currentHeight();
             preview.setImageBitmap(frame);
         }
-        String code = VScreenService.getErrorCode();
+        String code = VScreenService.currentError();
         if (status != null) {
             status.setText(code != null
                     ? getString(R.string.vdisplay_status_error, code)
